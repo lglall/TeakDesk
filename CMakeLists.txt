@@ -5,6 +5,8 @@ project(TeakDesk VERSION 0.1.0 LANGUAGES CXX)
 if(APPLE)
     enable_language(OBJCXX)
     set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "Minimum macOS version" FORCE)
+elseif(WIN32)
+    enable_language(RC)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -127,6 +129,7 @@ target_link_libraries(TeakDesk PRIVATE
 )
 
 if(WIN32)
+    target_sources(TeakDesk PRIVATE assets/teakdesk.rc)
     target_link_libraries(TeakDesk PRIVATE user32 dwmapi)
 elseif(APPLE)
     find_library(APPKIT_FRAMEWORK AppKit REQUIRED)

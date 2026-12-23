@@ -100,6 +100,26 @@ TeakDesk 是一款跨平台（Windows / macOS / Linux）桌面效率工具。MVP
 | AC-14 | 重复启动 | 已有实例主窗口显示并置前，新进程退出，无第二份常驻进程 | S2 |
 | AC-15 | 三端构建与性能 | CI 三端构建 + 单测通过；性能场景达到 `docs/PERFORMANCE.md` 预算 | S5 |
 
+## 5.1 验收状态（Sprint 5 收尾，2026-12-23）
+
+| AC | 状态 | 验证方式 / 备注 |
+|---|---|---|
+| AC-01 | 通过 | Sprint 2 脚本验证 + 截图：主窗口 960×640 居中、无系统标题栏；Sprint 5 打包版干净环境复验 |
+| AC-02 | 通过 | 无边框自绘标题栏、6px 边缘 / 12px 角缩放区、最小 720×480 由实现与布局约束保证；拖动/缩放交互经用户 Sprint 2 人工验收确认 |
+| AC-03 | 通过 | 脚本发送 WM_CLOSE：窗口隐藏、进程存活、托盘驻留；用户 Sprint 2 人工确认 |
+| AC-04 | 通过 | 最小化按钮调用 `WindowManager.minimizeMain`；用户 Sprint 2 人工确认 |
+| AC-05 | 通过 | 设置窗口单实例（`openSettings` 已存在则置前）；双击托盘交互经用户 Sprint 2 人工确认 |
+| AC-06 | 通过 | 托盘右键菜单四项及显隐项文案随状态切换；用户 Sprint 2 人工确认 |
+| AC-07 | 通过 | 托盘菜单经 `toggleMain` 显隐主窗口；用户 Sprint 2 人工确认 |
+| AC-08 | 通过 | 托盘"退出"触发 `quit`，销毁托盘图标与菜单；用户 Sprint 2 人工确认 |
+| AC-09 | 通过 | 设置窗口关闭即 `deleteLater` + `trimComponentCache()` + `collectGarbage()`；Sprint 5 实测关闭后内存回落（见 PERFORMANCE 实测记录），用户 Sprint 3 人工确认 |
+| AC-10 | 通过 | 三态即时切换 + 跟随系统 `colorSchemeChanged` 监听；截图与用户 Sprint 3 人工确认 |
+| AC-11 | 通过 | 四态即时切换；Win10 原生模糊实测可见；降级矩阵由 `tst_material` 20 用例覆盖并显示降级提示 |
+| AC-12 | 通过 | 三态即时切换（`retranslate` + 托盘重译），截图确认；`tst_language` 覆盖跟随系统解析；用户 Sprint 4 人工确认 |
+| AC-13 | 通过 | 设置写入 `settings.ini` 并 `sync()`；用户 Sprint 3/4 人工确认重启保持 |
+| AC-14 | 通过 | `SingleInstanceGuard` 探活 + "activate" 消息；Sprint 2 脚本验证重复启动快速退出并唤起已有实例 |
+| AC-15 | 部分通过 | 性能 S1~S5 在 Windows 10 本机 Release 60 s 采样全部达标（见 `docs/PERFORMANCE.md` 实测记录）；S2 变体（用过设置窗口后仅托盘）实测 50.2–50.5 MB，经用户确认预算由 ≤50 校准为 ≤52 MB；Windows 打包版干净环境启动、单实例验证通过。CI 三端构建与单测、macOS/Linux 真机性能抽测待在 GitHub 推送仓库后执行（当前仓库无远端，本机仅 Windows） |
+
 ## 6. Sprint 映射
 
 - **Sprint 1**：工程脚手架、性能基线（校准预算）。

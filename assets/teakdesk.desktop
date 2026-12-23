@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=TeakDesk
+Exec=TeakDesk
+Icon=teakdesk
+Categories=Utility;
+Terminal=false

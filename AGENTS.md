@@ -65,7 +65,7 @@ D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src -ts i18n/teakdesk_zh_CN.ts
 
 （`.qm` 由 CMake 的 `qt_add_translations` 在构建时用 lrelease 生成并嵌入资源，无需手工编译。）
 
-发布构建：`cmake --preset release` + `cmake --build --preset release`，打包见 `docs/TECH_STACK.md`。
+发布构建：`cmake --preset release` + `cmake --build --preset release`，打包见 `docs/TECH_STACK.md`。Windows 打包：`powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1`（产物在 `dist/TeakDesk-win64/`，已含 Qt/MinGW 运行时）。
 
 ## 目录结构
 
@@ -78,7 +78,10 @@ TeakDesk/
 ├─ docs/                      # 产品、架构、技术栈、UI、编码、性能、测试文档
 ├─ assets/
 │  ├─ icons/                  # 应用图标 PNG / ICO
-│  └─ tray/                   # 托盘 PNG / macOS 模板图
+│  ├─ tray/                   # 托盘 PNG / macOS 模板图
+│  ├─ teakdesk.rc             # Windows 资源（exe 图标 + VERSIONINFO）
+│  └─ teakdesk.desktop        # Linux 桌面入口
+├─ scripts/                   # package-windows.ps1 / package-macos.sh / package-linux.sh
 ├─ i18n/                      # teakdesk_zh_CN.ts
 ├─ src/
 │  ├─ main.cpp

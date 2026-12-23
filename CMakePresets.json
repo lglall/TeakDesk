@@ -15,6 +15,7 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_PREFIX_PATH": "D:/Qt/6.12.1/mingw_64",
         "CMAKE_CXX_COMPILER": "D:/Qt/Tools/mingw1510_64/bin/g++.exe",
+        "CMAKE_RC_COMPILER": "D:/Qt/Tools/mingw1510_64/bin/windres.exe",
         "CMAKE_MAKE_PROGRAM": "D:/Qt/Tools/Ninja/ninja.exe"
       }
     },

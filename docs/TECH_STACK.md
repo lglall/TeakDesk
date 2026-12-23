@@ -59,7 +59,10 @@ TeakDesk/
 ├─ docs/          PRD · ARCHITECTURE · TECH_STACK · UI_DESIGN · CODING_STANDARDS · PERFORMANCE · TESTING
 ├─ assets/
 │  ├─ icons/      app_16/32/64/256.png + app.ico（应用图标）
-│  └─ tray/       tray_16/32/48.png、trayTemplate.png + @2x（macOS 菜单栏模板图）
+│  ├─ tray/       tray_16/32/48.png、trayTemplate.png + @2x（macOS 菜单栏模板图）
+│  ├─ teakdesk.rc Windows 资源脚本（exe 图标 + VERSIONINFO 0.1.0）
+│  └─ teakdesk.desktop  Linux 桌面入口（AppImage 用）
+├─ scripts/       package-windows.ps1 · package-macos.sh · package-linux.sh
 ├─ i18n/          teakdesk_zh_CN.ts
 ├─ src/
 │  ├─ main.cpp
@@ -84,6 +87,7 @@ TeakDesk/
   - `enable_testing()` + `add_subdirectory(tests)` 已接入：`tst_appsettings`、`tst_theme`、`tst_material`、`tst_language`（测试目标直接编译对应 `.cpp`；Windows 额外链接 `dwmapi`，macOS 链接 AppKit；`tst_language` 另编入 `Logging`）。
 - 编译选项：Release 默认优化即可；可评估 `-flto`，如影响构建或收益不明显则不加。
 - 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）。
+- Windows 资源编译：`enable_language(RC)`，`target_sources(TeakDesk PRIVATE assets/teakdesk.rc)`（exe 图标 + VERSIONINFO）；`CMAKE_RC_COMPILER` 在 preset 中指向 MinGW `windres.exe`（否则 Ninja 以裸 `windres` 调用失败，改 preset 后需清空 `build/<preset>` 重新配置）。
 
 ## 5. CMakePresets.json（本机 Windows 开发）
 
@@ -96,6 +100,7 @@ TeakDesk/
 | CMAKE_BUILD_TYPE | `Debug` / `Release` |
 | CMAKE_PREFIX_PATH | `D:/Qt/6.12.1/mingw_64` |
 | CMAKE_CXX_COMPILER | `D:/Qt/Tools/mingw1510_64/bin/g++.exe` |
+| CMAKE_RC_COMPILER | `D:/Qt/Tools/mingw1510_64/bin/windres.exe` |
 | CMAKE_MAKE_PROGRAM | `D:/Qt/Tools/Ninja/ninja.exe` |
 
 说明：preset 内的本机绝对路径只服务于本机开发；CI 不使用 preset，而是用 `cmake -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"`（由各平台环境决定编译器）。
@@ -130,13 +135,19 @@ D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src -ts i18n/teakdesk_zh_CN.ts
 
 ## 7. 打包与部署（Sprint 5）
 
-| 平台 | 命令 / 方式 |
-|---|---|
-| Windows | `D:/Qt/6.12.1/mingw_64/bin/windeployqt.exe --release build/release/TeakDesk.exe`（自动收集 Qt DLL、QML 模块、MinGW 运行时），输出目录压缩为 zip |
-| macOS | `macdeployqt build/release/TeakDesk.app -dmg` |
-| Linux | `linuxdeploy` + Qt 插件生成 AppImage（或直接分发构建产物 + 系统 Qt 依赖说明） |
+| 平台 | 命令 / 方式 | 状态 |
+|---|---|---|
+| Windows | `cmake --build --preset release` 后 `powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1`：清理 `dist/TeakDesk-win64/`，复制 `TeakDesk.exe`，执行 `windeployqt.exe --release --no-translations --qmldir src <dist>\TeakDesk.exe` | 已走通（本机实测，见下） |
+| macOS | `scripts/package-macos.sh`：`macdeployqt TeakDesk.app -dmg -always-overwrite`，产物移入 `dist/` | 脚本已落地，待 macOS / CI 验证 |
+| Linux | `scripts/package-linux.sh`：`linuxdeploy --plugin qt` + `appimagetool` 生成 `dist/TeakDesk-x86_64.AppImage`（需 linuxdeploy、qt 插件、appimagetool 在 PATH） | 脚本已落地，待 Linux / CI 验证 |
 
-MVP 要求 Windows 打包在 Sprint 5 实际走通；macOS/Linux 打包脚本落地并在对应平台/CI 验证（若 CI 无 GUI 环境，至少验证产物可生成）。
+Windows 打包要点：
+- 必须带 `--qmldir src`：本项目的 QML 已编入 exe 资源，windeployqt 无法从二进制推断 `QtQuick.Layouts` 等导入，不带该参数时 `dist/.../qml` 为空、运行时报 "module QtQuick.Layouts is not installed"。
+- 打包目录自含 Qt DLL、QML 模块、MinGW 运行时与平台插件；在剔除 Qt/MinGW PATH 的干净环境下实测可启动并显示主窗口。
+- 本机结果（Win10 19045，Release 0.1.0）：`dist/TeakDesk-win64` 共 61 个文件、83.6 MB（含 `Qt6Core/Gui/Qml/Quick/QuickControls2/Widgets/Network/Svg` 等 DLL 与 `qml/` 模块树；`opengl32sw.dll` 为 windeployqt 默认部署的软件渲染后备）。`TeakDesk.exe` 的 FileDescription / ProductName 为 TeakDesk，FileVersion 0.1.0。
+- 压缩分发：将 `dist/TeakDesk-win64` 目录打包为 zip（未纳入脚本，按发布需要手工执行）。
+
+MVP 要求 Windows 打包在 Sprint 5 实际走通（已完成）；macOS/Linux 打包脚本落地并在对应平台/CI 验证（若 CI 无 GUI 环境，至少验证产物可生成；当前仓库无远端，CI 三端构建与单测待在 GitHub 推送后补跑）。
 
 ## 8. 依赖原则
 
