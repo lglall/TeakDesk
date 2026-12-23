@@ -21,7 +21,6 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.12.1'
-          modules: 'qttools'
           cache: true
 
       - name: Set up MSVC developer environment
