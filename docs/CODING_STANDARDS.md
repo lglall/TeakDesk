@@ -19,7 +19,7 @@
 | 函数 / 局部变量 / 参数 | camelCase | `resolveMaterial()`、`effectiveTheme` |
 | 成员变量 | `m_` + camelCase | `m_mainWindow` |
 | 静态常量 | `k` + PascalCase | `kDefaultWidth` |
-| 枚举值 | PascalCase，`enum class` | `Material::LiquidGlass` |
+| 枚举值 | PascalCase，`enum class` | `Material::Acrylic` |
 | 信号 | 属性变化 `<prop>Changed`；动作请求 `xxxRequested` | `mainVisibleChanged`、`settingsRequested` |
 | 槽 | 动词短语；私有槽 `on` + 信号名（连接处 lambda 优先） | |
 
@@ -82,16 +82,16 @@ import TeakDesk                   // C++ 注册类型与 Theme 单例
 ### 3.3 禁止事项
 
 - 在 QML 中写业务逻辑、文件/网络 I/O、状态机；复杂 JavaScript（函数 > 15 行，或含多分支业务判断）一律移到 C++。
-- 硬编码颜色、字号、间距、圆角、时长——必须使用 `Theme.xxx` 令牌；仅液态玻璃质感层的白色高光渐变允许在 `GlassSurface.qml` 内使用字面量 rgba，并在注释标明属于材质层。
-- 轮询 `Timer`；隐式 `Layout` 尺寸动画；对 `width/height/x/y` 做动画（白名单见表见 `docs/UI_DESIGN.md` 第 6 节）。
+- 硬编码颜色、字号、间距、圆角——必须使用 `Theme.xxx` 令牌。
+- 轮询 `Timer`；任何 QML 动画（含隐式 `Layout` 尺寸动画）；对 `width/height/x/y` 做动画。
 - 用命令式赋值覆盖本应绑定驱动的属性（必要时用 `Binding` 或重算绑定）。
 
 ### 3.4 绑定与性能
 
 - 优先属性绑定表达派生状态；`Connections` 处理 C++ 信号到 UI 的转发。
-- 动画 `running` 必须绑定 `visible`（液态玻璃还需 `active`），窗口隐藏时不得有活动动画。
-- 列表/重复委托 MVP 中不存在；后续新增前须先过 `docs/PERFORMANCE.md` 评审。
-- 每个 QML 文件只承担一件事；`GlassSurface` 是唯一允许使用 `MultiEffect`/`ShaderEffect` 的组件。
+- 不使用动画或持续重绘；窗口隐藏时不进行任何渲染。
+- 列表/重复委托仅用于小型选项列表（下拉/分段），不用于大数据集；新增数据列表前须先过 `docs/PERFORMANCE.md` 评审。
+- 每个 QML 文件只承担一件事；禁止使用 `MultiEffect`/`ShaderEffect`/`ShaderEffectSource`，禁止对窗口做实时模糊。
 
 ## 4. i18n 规范
 

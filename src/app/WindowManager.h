@@ -2,11 +2,13 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 #include <QWindow>
 #include <QtQml/qqmlregistration.h>
 
+#include "core/MaterialBackend.h"
+
 class AppSettings;
-class MaterialBackend;
 class QJSEngine;
 class QQmlEngine;
 class ThemeManager;
@@ -33,6 +35,7 @@ public:
     Q_INVOKABLE void minimizeMain();
     Q_INVOKABLE void openSettings();
     Q_INVOKABLE void settingsClosed(QObject *window);
+    Q_INVOKABLE void chooseBackgroundImage();
 
 signals:
     void mainVisibleChanged();
@@ -40,6 +43,9 @@ signals:
 private:
     QWindow *createWindow(const QString &qmlType);
     void applyMaterial();
+    void applyTheme();
+    void finishPendingMaterial();
+    void applyNativeToWindows(MaterialBackend::EffectiveMaterial material, const QString &theme);
 
     QQmlEngine *m_engine = nullptr;
     AppSettings *m_settings = nullptr;
@@ -47,6 +53,9 @@ private:
     MaterialBackend *m_materialBackend = nullptr;
     QPointer<QWindow> m_mainWindow;
     QPointer<QWindow> m_settingsWindow;
+    QTimer m_materialSettleTimer;
+    QString m_pendingMaterial;
+    bool m_pendingCommitDisplay = false;
 
     static WindowManager *s_instance;
 };

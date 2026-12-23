@@ -10,7 +10,7 @@ namespace {
 
 // Win10 1803+ 未公开接口：SetWindowCompositionAttribute
 constexpr DWORD kAccentDisabled = 0;
-constexpr DWORD kAccentEnableBlurBehind = 3;
+constexpr DWORD kAccentEnableAcrylicBlurBehind = 4;
 constexpr DWORD kWindowCompositionAccentPolicy = 19;
 
 // Win11 22H2+ 公开接口
@@ -47,15 +47,15 @@ bool isWin11BackdropAvailable()
            >= QOperatingSystemVersion(QOperatingSystemVersion::Windows, 10, 0, 22621);
 }
 
-void applyBlurBehind(HWND hwnd, bool enabled)
+void applyAcrylicBehind(HWND hwnd, bool enabled)
 {
     const auto fn = setWindowCompositionAttributeFn();
     if (!fn)
         return;
 
     AccentPolicy policy{};
-    policy.accentState = enabled ? kAccentEnableBlurBehind : kAccentDisabled;
-    // 极低 alpha 仅用于启用 Win10 BlurBehind；着色与透明度由 QML 材质层负责
+    policy.accentState = enabled ? kAccentEnableAcrylicBlurBehind : kAccentDisabled;
+    // 极低 alpha 仅用于启用 Win10 亚克力背景；着色由 QML 材质层负责
     policy.gradientColor = enabled ? 0x01000000u : 0u;
 
     WindowCompositionAttribData data{kWindowCompositionAccentPolicy, &policy, sizeof(policy)};
@@ -83,7 +83,7 @@ MaterialBackend::Capabilities WinMaterialBackend::capabilities() const
     return Capabilities{true, true, isWin11BackdropAvailable()};
 }
 
-void WinMaterialBackend::applyToWindow(QWindow *window, const QString &theme)
+void WinMaterialBackend::applyToWindow(QWindow *window, const QString &theme, EffectiveMaterial material)
 {
     if (!window)
         return;
@@ -91,13 +91,12 @@ void WinMaterialBackend::applyToWindow(QWindow *window, const QString &theme)
     if (!hwnd)
         return;
 
-    const EffectiveMaterial current = effectiveMaterial();
-    const bool wantsBlur = current == EffectiveMaterial::Frosted || current == EffectiveMaterial::LiquidGlass;
+    const bool wantsBlur = material == EffectiveMaterial::Acrylic;
     const bool dark = theme == QLatin1String("dark");
 
     if (isWin11BackdropAvailable()) {
         applyWin11Backdrop(hwnd, wantsBlur, dark);
         return;
     }
-    applyBlurBehind(hwnd, wantsBlur);
+    applyAcrylicBehind(hwnd, wantsBlur);
 }

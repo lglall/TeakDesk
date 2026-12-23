@@ -44,31 +44,18 @@ MaterialBackend::~MaterialBackend()
 
 MaterialBackend::EffectiveMaterial MaterialBackend::expectedMaterial(const QString &requested)
 {
-    if (requested == QLatin1String("transparent"))
-        return EffectiveMaterial::Transparent;
-    if (requested == QLatin1String("frosted"))
-        return EffectiveMaterial::Frosted;
-    if (requested == QLatin1String("liquidGlass"))
-        return EffectiveMaterial::LiquidGlass;
+    if (requested == QLatin1String("acrylic"))
+        return EffectiveMaterial::Acrylic;
     return EffectiveMaterial::Solid;
 }
 
 MaterialBackend::EffectiveMaterial MaterialBackend::resolveMaterial(const QString &requested,
                                                                     const Capabilities &capabilities)
 {
-    if (requested == QLatin1String("transparent"))
-        return capabilities.compositing ? EffectiveMaterial::Transparent : EffectiveMaterial::Solid;
-
-    if (requested == QLatin1String("frosted")) {
+    if (requested == QLatin1String("acrylic")) {
         if (!capabilities.compositing)
             return EffectiveMaterial::Solid;
-        return capabilities.nativeBlur ? EffectiveMaterial::Frosted : EffectiveMaterial::FrostedDegraded;
-    }
-
-    if (requested == QLatin1String("liquidGlass")) {
-        if (!capabilities.compositing)
-            return EffectiveMaterial::Solid;
-        return capabilities.nativeBlur ? EffectiveMaterial::LiquidGlass : EffectiveMaterial::LiquidGlassDegraded;
+        return capabilities.nativeBlur ? EffectiveMaterial::Acrylic : EffectiveMaterial::AcrylicDegraded;
     }
 
     return EffectiveMaterial::Solid;
@@ -77,16 +64,10 @@ MaterialBackend::EffectiveMaterial MaterialBackend::resolveMaterial(const QStrin
 QString MaterialBackend::toString(EffectiveMaterial material)
 {
     switch (material) {
-    case EffectiveMaterial::Transparent:
-        return QStringLiteral("transparent");
-    case EffectiveMaterial::Frosted:
-        return QStringLiteral("frosted");
-    case EffectiveMaterial::FrostedDegraded:
-        return QStringLiteral("frostedDegraded");
-    case EffectiveMaterial::LiquidGlass:
-        return QStringLiteral("liquidGlass");
-    case EffectiveMaterial::LiquidGlassDegraded:
-        return QStringLiteral("liquidGlassDegraded");
+    case EffectiveMaterial::Acrylic:
+        return QStringLiteral("acrylic");
+    case EffectiveMaterial::AcrylicDegraded:
+        return QStringLiteral("acrylicDegraded");
     case EffectiveMaterial::Solid:
         break;
     }

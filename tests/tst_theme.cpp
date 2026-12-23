@@ -7,23 +7,21 @@ class TestTheme : public QObject
     Q_OBJECT
 
 private slots:
-    void fixedModesOverrideSystem();
-    void followSystem();
+    void resolvesModes();
+    void legacySystemFallsBackToLight();
 };
 
-void TestTheme::fixedModesOverrideSystem()
+void TestTheme::resolvesModes()
 {
-    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("light"), Qt::ColorScheme::Dark), QStringLiteral("light"));
-    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("light"), Qt::ColorScheme::Light), QStringLiteral("light"));
-    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("dark"), Qt::ColorScheme::Light), QStringLiteral("dark"));
-    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("dark"), Qt::ColorScheme::Unknown), QStringLiteral("dark"));
+    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("light")), QStringLiteral("light"));
+    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("dark")), QStringLiteral("dark"));
 }
 
-void TestTheme::followSystem()
+void TestTheme::legacySystemFallsBackToLight()
 {
-    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("system"), Qt::ColorScheme::Dark), QStringLiteral("dark"));
-    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("system"), Qt::ColorScheme::Light), QStringLiteral("light"));
-    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("system"), Qt::ColorScheme::Unknown), QStringLiteral("light"));
+    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("system")), QStringLiteral("light"));
+    QCOMPARE(ThemeManager::resolveTheme(QStringLiteral("unknown")), QStringLiteral("light"));
+    QCOMPARE(ThemeManager::resolveTheme(QString()), QStringLiteral("light"));
 }
 
 QTEST_GUILESS_MAIN(TestTheme)

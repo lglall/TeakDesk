@@ -11,7 +11,7 @@ public:
     ~MacMaterialBackend() override;
 
     Capabilities capabilities() const override;
-    void applyToWindow(QWindow *window, const QString &theme) override;
+    void applyToWindow(QWindow *window, const QString &theme, EffectiveMaterial material) override;
     void detachWindow(QWindow *window) override;
 
 private:

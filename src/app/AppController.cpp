@@ -4,6 +4,7 @@
 #include "TrayController.h"
 #include "WindowManager.h"
 #include "core/AppSettings.h"
+#include "core/AutoStartManager.h"
 #include "core/LanguageManager.h"
 #include "core/MaterialBackend.h"
 #include "core/ThemeManager.h"
@@ -14,6 +15,7 @@
 AppController::AppController(QQmlEngine *engine, SingleInstanceGuard *guard, QObject *parent)
     : QObject(parent)
     , m_settings(new AppSettings(AppSettings::defaultFilePath(), this))
+    , m_autoStart(new AutoStartManager(m_settings, this))
     , m_themeManager(new ThemeManager(m_settings, this))
     , m_materialBackend(MaterialBackend::instantiate(this))
     , m_languageManager(new LanguageManager(m_settings, engine, this))

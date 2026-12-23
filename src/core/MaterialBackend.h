@@ -20,11 +20,8 @@ class MaterialBackend : public QObject
 public:
     enum class EffectiveMaterial {
         Solid,
-        Transparent,
-        Frosted,
-        FrostedDegraded,
-        LiquidGlass,
-        LiquidGlassDegraded,
+        Acrylic,
+        AcrylicDegraded,
     };
     Q_ENUM(EffectiveMaterial)
 
@@ -44,7 +41,7 @@ public:
     static QString toString(EffectiveMaterial material);
 
     virtual Capabilities capabilities() const = 0;
-    virtual void applyToWindow(QWindow *window, const QString &theme) = 0;
+    virtual void applyToWindow(QWindow *window, const QString &theme, EffectiveMaterial material) = 0;
     virtual void detachWindow(QWindow *window);
 
     void setRequestedMaterial(const QString &material);

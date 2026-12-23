@@ -23,11 +23,9 @@ QtObject {
     readonly property color textOnDanger: "#FFFFFF"
     readonly property color focusRing: isDark ? "#E19A5C" : "#A55A24"
 
-    readonly property real alphaTransparent: isDark ? 0.66 : 0.72
-    readonly property real alphaFrosted: isDark ? 0.60 : 0.65
-    readonly property real alphaLiquidGlass: isDark ? 0.54 : 0.58
-    readonly property real alphaFrostedDegraded: 0.88
-    readonly property real alphaLiquidGlassDegraded: 0.80
+    readonly property real alphaAcrylic: isDark ? 0.60 : 0.65
+    readonly property real alphaAcrylicDegraded: 0.88
+    readonly property real alphaImageTint: 0.35
 
     readonly property int space1: 4
     readonly property int space2: 8
@@ -53,8 +51,23 @@ QtObject {
                                       : Qt.platform.os === "linux" ? "Noto Sans CJK SC"
                                       : "Microsoft YaHei UI"
 
-    readonly property int durationFast: 120
-    readonly property int durationNormal: 180
-    readonly property int durationSlow: 280
-    readonly property int durationSweep: 1200
+    readonly property int sidebarWidth: 156
+
+    // 特效令牌（仅 EffectLayer.qml 使用）
+    readonly property color effectAuroraA: isDark ? "#E19A5C" : "#D9844A"
+    readonly property color effectAuroraB: isDark ? "#4FC3B8" : "#3FA7A0"
+    readonly property color effectAuroraC: isDark ? "#8E7CF0" : "#7C6FE0"
+    readonly property real effectAuroraOpacity: isDark ? 0.24 : 0.15
+    readonly property color effectShimmerA: isDark ? "#FFF2DE" : "#C77837"
+    readonly property color effectShimmerB: isDark ? "#E19A5C" : "#A55A24"
+    readonly property real effectShimmerOpacity: isDark ? 0.14 : 0.10
+    readonly property color effectStar: isDark ? "#FFE7C4" : "#A55A24"
+    readonly property real effectStarOpacityMin: 0.08
+    readonly property real effectStarOpacityMax: isDark ? 0.85 : 0.45
+    readonly property int effectAuroraSlow: 18000
+    readonly property int effectAuroraMid: 14000
+    readonly property int effectShimmerFast: 4800
+    readonly property int effectShimmerSlow: 7200
+    readonly property int effectStarTwinkleMin: 1600
+    readonly property int effectStarTwinkleMax: 3800
 }

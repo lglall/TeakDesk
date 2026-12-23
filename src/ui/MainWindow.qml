@@ -20,8 +20,7 @@ Window {
 
     GlassSurface {
         anchors.fill: parent
-        windowActive: window.active
-        windowVisible: window.visible
+        backgroundImage: AppSettings.backgroundImageUrl
     }
 
     // 内容区（占位壳）
@@ -72,6 +71,13 @@ Window {
                 font.pixelSize: Theme.fontBody
             }
         }
+    }
+
+    // 可选装饰特效层：位于内容之上、标题栏与缩放热区之下
+    EffectLayer {
+        anchors.fill: parent
+        effect: AppSettings.effect
+        z: 4
     }
 
     AppTitleBar {

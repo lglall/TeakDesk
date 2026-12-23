@@ -32,16 +32,19 @@ if(WIN32)
     set(TEAKDESK_PLATFORM_SOURCES
         src/platform/win/WinMaterialBackend.h
         src/platform/win/WinMaterialBackend.cpp
+        src/platform/win/WinAutoStart.cpp
     )
 elseif(APPLE)
     set(TEAKDESK_PLATFORM_SOURCES
         src/platform/mac/MacMaterialBackend.h
         src/platform/mac/MacMaterialBackend.mm
+        src/platform/mac/MacAutoStart.mm
     )
 else()
     set(TEAKDESK_PLATFORM_SOURCES
         src/platform/linux/LinuxMaterialBackend.h
         src/platform/linux/LinuxMaterialBackend.cpp
+        src/platform/linux/LinuxAutoStart.cpp
     )
 endif()
 
@@ -75,6 +78,9 @@ qt_add_qml_module(TeakDesk
         src/app/WindowManager.cpp
         src/core/AppSettings.h
         src/core/AppSettings.cpp
+        src/core/AutoStart.h
+        src/core/AutoStartManager.h
+        src/core/AutoStartManager.cpp
         src/core/ThemeManager.h
         src/core/ThemeManager.cpp
         src/core/MaterialBackend.h
@@ -87,10 +93,17 @@ qt_add_qml_module(TeakDesk
         src/ui/SettingsWindow.qml
         src/ui/Theme.qml
         src/ui/components/AppTitleBar.qml
+        src/ui/components/AppearanceSettingsPage.qml
+        src/ui/components/Dropdown.qml
+        src/ui/components/EffectLayer.qml
+        src/ui/components/GeneralSettingsPage.qml
         src/ui/components/GlassSurface.qml
         src/ui/components/IconButton.qml
         src/ui/components/SegmentedControl.qml
         src/ui/components/SettingRow.qml
+        src/ui/components/SidebarItem.qml
+        src/ui/components/TextButton.qml
+        src/ui/components/ToggleSwitch.qml
 )
 
 qt_add_translations(TeakDesk

@@ -15,9 +15,10 @@ MaterialBackend::Capabilities LinuxMaterialBackend::capabilities() const
     return Capabilities{false, compositing, false};
 }
 
-void LinuxMaterialBackend::applyToWindow(QWindow *window, const QString &theme)
+void LinuxMaterialBackend::applyToWindow(QWindow *window, const QString &theme, EffectiveMaterial material)
 {
     // 降级材质完全由 QML 材质层呈现，无原生调用
     Q_UNUSED(window)
     Q_UNUSED(theme)
+    Q_UNUSED(material)
 }

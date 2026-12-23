@@ -35,7 +35,7 @@
 | `Qt6::LinguistTools` | 构建期 `qt_add_translations` / lrelease |
 | `Qt6::Test` | 仅测试目标链接 |
 
-QML 导入：`QtQuick`、`QtQuick.Layouts`、`QtQuick.Controls.Basic`、`TeakDesk`。液态玻璃质感层使用 QML 渐变图元与单次位移动画，无需 `QtQuick.Effects`。
+QML 导入：`QtQuick`、`QtQuick.Layouts`、`QtQuick.Controls.Basic`、`TeakDesk`。不使用 `ShaderEffect`/`MultiEffect`，不引入 `QtQuick.Dialogs`（背景图片选择由 C++ `QFileDialog` 提供，避免多部署整套 dialogs/样式插件）。
 
 禁止引入：QtQuick3D、Multimedia、Charts、SQL、WebEngine、Concurrent 及任何第三方库。
 
@@ -43,9 +43,9 @@ QML 导入：`QtQuick`、`QtQuick.Layouts`、`QtQuick.Controls.Basic`、`TeakDes
 
 | 平台 | 额外依赖 |
 |---|---|
-| Windows | `user32`（`SetWindowCompositionAttribute`）、`dwmapi`（Win11 backdrop） |
-| macOS | `AppKit` 框架（`NSVisualEffectView`），`enable_language(OBJCXX)` |
-| Linux | 无额外库（降级实现）；构建机需 X11/xkbcommon/OpenGL 开发包 |
+| Windows | `user32`（`SetWindowCompositionAttribute`）、`dwmapi`（Win11 backdrop）；开机自启用 `QSettings` 写 HKCU Run 项（无额外库） |
+| macOS | `AppKit` 框架（`NSVisualEffectView`），`enable_language(OBJCXX)`；开机自启写 LaunchAgent plist（无额外框架） |
+| Linux | 无额外库（降级实现 + autostart .desktop）；构建机需 X11/xkbcommon/OpenGL 开发包 |
 
 ## 3. 目录结构
 
@@ -86,7 +86,7 @@ TeakDesk/
   - 静态资源用 `qt_add_resources(TeakDesk "teakdesk_assets" PREFIX "/assets" BASE "assets" FILES ...)` 打包，运行时路径 `:/assets/...`（QML 用 `qrc:/assets/...`）。
   - `enable_testing()` + `add_subdirectory(tests)` 已接入：`tst_appsettings`、`tst_theme`、`tst_material`、`tst_language`（测试目标直接编译对应 `.cpp`；Windows 额外链接 `dwmapi`，macOS 链接 AppKit；`tst_language` 另编入 `Logging`）。
 - 编译选项：Release 默认优化即可；可评估 `-flto`，如影响构建或收益不明显则不加。
-- 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）。
+- 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）；包含 `WinMaterialBackend`/`WinAutoStart`、`MacMaterialBackend`/`MacAutoStart`、`LinuxMaterialBackend`/`LinuxAutoStart`。
 - Windows 资源编译：`enable_language(RC)`，`target_sources(TeakDesk PRIVATE assets/teakdesk.rc)`（exe 图标 + VERSIONINFO）；`CMAKE_RC_COMPILER` 在 preset 中指向 MinGW `windres.exe`（否则 Ninja 以裸 `windres` 调用失败，改 preset 后需清空 `build/<preset>` 重新配置）。
 
 ## 5. CMakePresets.json（本机 Windows 开发）
@@ -144,10 +144,10 @@ D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src -ts i18n/teakdesk_zh_CN.ts
 Windows 打包要点：
 - 必须带 `--qmldir src`：本项目的 QML 已编入 exe 资源，windeployqt 无法从二进制推断 `QtQuick.Layouts` 等导入，不带该参数时 `dist/.../qml` 为空、运行时报 "module QtQuick.Layouts is not installed"。
 - 打包目录自含 Qt DLL、QML 模块、MinGW 运行时与平台插件；在剔除 Qt/MinGW PATH 的干净环境下实测可启动并显示主窗口。
-- 本机结果（Win10 19045，Release 0.1.0）：`dist/TeakDesk-win64` 共 61 个文件、83.6 MB（含 `Qt6Core/Gui/Qml/Quick/QuickControls2/Widgets/Network/Svg` 等 DLL 与 `qml/` 模块树；`opengl32sw.dll` 为 windeployqt 默认部署的软件渲染后备）。`TeakDesk.exe` 的 FileDescription / ProductName 为 TeakDesk，FileVersion 0.1.0。
+- 本机结果（Win10 19045，Release 0.1.0，Sprint 6 最终版）：`dist/TeakDesk-win64` 共 157 个文件、90.7 MB（含 `Qt6Core/Gui/Qml/Quick/QuickControls2/Widgets/Network/Svg` 等 DLL 与 `qml/` 模块树；`opengl32sw.dll` 为 windeployqt 默认部署的软件渲染后备）。`TeakDesk.exe` 的 FileDescription / ProductName 为 TeakDesk，FileVersion 0.1.0。Sprint 6 移除 `QtQuick.Dialogs` 改 C++ `QFileDialog`、移除透明/毛玻璃/液态玻璃后 QML 模块与插件减少，但设置窗口新增布局/背景图片/开机启动相关 Basic 控件，总数与体积基本持平（Sprint 5：61 文件 / 83.6 MB 为旧统计口径，Sprint 6 首次完整统计为 157 文件 / 89.7 MB；增补材质切换防闪与可选特效后重新打包为 157 文件 / 90.7 MB）。
 - 压缩分发：将 `dist/TeakDesk-win64` 目录打包为 zip（未纳入脚本，按发布需要手工执行）。
 
-MVP 要求 Windows 打包在 Sprint 5 实际走通（已完成）；macOS/Linux 打包脚本落地并在对应平台/CI 验证（若 CI 无 GUI 环境，至少验证产物可生成；当前仓库无远端，CI 三端构建与单测待在 GitHub 推送后补跑）。
+MVP 要求 Windows 打包在 Sprint 5 实际走通（已完成）；macOS/Linux 打包脚本落地并在对应平台/CI 验证（若 CI 无 GUI 环境，至少验证产物可生成；Sprint 6 最终版待推送后由 GitHub CI 三端构建与单测补跑）。
 
 ## 8. 依赖原则
 

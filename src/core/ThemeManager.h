@@ -19,7 +19,7 @@ public:
     ~ThemeManager() override;
 
     static ThemeManager *create(QQmlEngine *engine, QJSEngine *jsEngine = nullptr);
-    static QString resolveTheme(const QString &mode, Qt::ColorScheme systemScheme);
+    static QString resolveTheme(const QString &mode);
 
     QString effectiveTheme() const;
 

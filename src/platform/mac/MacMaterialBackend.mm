@@ -33,7 +33,7 @@ MaterialBackend::Capabilities MacMaterialBackend::capabilities() const
     return Capabilities{true, true, false};
 }
 
-void MacMaterialBackend::applyToWindow(QWindow *window, const QString &theme)
+void MacMaterialBackend::applyToWindow(QWindow *window, const QString &theme, EffectiveMaterial material)
 {
     if (!window)
         return;
@@ -41,8 +41,7 @@ void MacMaterialBackend::applyToWindow(QWindow *window, const QString &theme)
     if (!hostView)
         return;
 
-    const EffectiveMaterial current = effectiveMaterial();
-    const bool wantsBlur = current == EffectiveMaterial::Frosted || current == EffectiveMaterial::LiquidGlass;
+    const bool wantsBlur = material == EffectiveMaterial::Acrylic;
     NSVisualEffectView *effect = static_cast<NSVisualEffectView *>(m_effectViews.value(window, nullptr));
 
     if (!wantsBlur) {

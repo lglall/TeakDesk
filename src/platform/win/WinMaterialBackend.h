@@ -10,5 +10,5 @@ public:
     explicit WinMaterialBackend(QObject *parent = nullptr);
 
     Capabilities capabilities() const override;
-    void applyToWindow(QWindow *window, const QString &theme) override;
+    void applyToWindow(QWindow *window, const QString &theme, EffectiveMaterial material) override;
 };

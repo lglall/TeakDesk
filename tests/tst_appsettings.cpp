@@ -1,6 +1,7 @@
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QtTest>
 
 #include "AppSettings.h"
@@ -14,6 +15,7 @@ private slots:
     void setGetAndSignals();
     void invalidFileValuesFallBackToDefaults();
     void invalidSetterInputFallsBackToDefault();
+    void backgroundImageAcceptsUrlAndPath();
     void persistsAcrossInstances();
 };
 
@@ -22,9 +24,13 @@ void TestAppSettings::defaultsWhenMissing()
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     AppSettings settings(dir.filePath(QStringLiteral("settings.ini")));
-    QCOMPARE(settings.themeMode(), QStringLiteral("system"));
+    QCOMPARE(settings.themeMode(), QStringLiteral("light"));
     QCOMPARE(settings.material(), QStringLiteral("solid"));
+    QCOMPARE(settings.effect(), QStringLiteral("none"));
     QCOMPARE(settings.language(), QStringLiteral("system"));
+    QCOMPARE(settings.backgroundImage(), QString());
+    QCOMPARE(settings.backgroundImageUrl(), QUrl());
+    QCOMPARE(settings.autoStart(), false);
 }
 
 void TestAppSettings::setGetAndSignals()
@@ -32,23 +38,46 @@ void TestAppSettings::setGetAndSignals()
     QTemporaryDir dir;
     AppSettings settings(dir.filePath(QStringLiteral("settings.ini")));
 
+    const QString imagePath = dir.filePath(QStringLiteral("bg.png"));
+
     QSignalSpy themeSpy(&settings, &AppSettings::themeModeChanged);
     QSignalSpy materialSpy(&settings, &AppSettings::materialChanged);
+    QSignalSpy effectSpy(&settings, &AppSettings::effectChanged);
     QSignalSpy languageSpy(&settings, &AppSettings::languageChanged);
+    QSignalSpy imageSpy(&settings, &AppSettings::backgroundImageChanged);
+    QSignalSpy autoStartSpy(&settings, &AppSettings::autoStartChanged);
 
     settings.setThemeMode(QStringLiteral("dark"));
-    settings.setMaterial(QStringLiteral("liquidGlass"));
+    settings.setMaterial(QStringLiteral("acrylic"));
+    settings.setEffect(QStringLiteral("aurora"));
     settings.setLanguage(QStringLiteral("zh_CN"));
+    settings.setBackgroundImage(imagePath);
+    settings.setAutoStart(true);
 
     QCOMPARE(settings.themeMode(), QStringLiteral("dark"));
-    QCOMPARE(settings.material(), QStringLiteral("liquidGlass"));
+    QCOMPARE(settings.material(), QStringLiteral("acrylic"));
+    QCOMPARE(settings.effect(), QStringLiteral("aurora"));
     QCOMPARE(settings.language(), QStringLiteral("zh_CN"));
+    QCOMPARE(settings.backgroundImage(), imagePath);
+    QCOMPARE(settings.backgroundImageUrl(), QUrl::fromLocalFile(imagePath));
+    QCOMPARE(settings.autoStart(), true);
     QCOMPARE(themeSpy.count(), 1);
     QCOMPARE(materialSpy.count(), 1);
+    QCOMPARE(effectSpy.count(), 1);
     QCOMPARE(languageSpy.count(), 1);
+    QCOMPARE(imageSpy.count(), 1);
+    QCOMPARE(autoStartSpy.count(), 1);
 
     settings.setThemeMode(QStringLiteral("dark"));
+    settings.setMaterial(QStringLiteral("acrylic"));
+    settings.setEffect(QStringLiteral("aurora"));
+    settings.setBackgroundImage(imagePath);
+    settings.setAutoStart(true);
     QCOMPARE(themeSpy.count(), 1);
+    QCOMPARE(materialSpy.count(), 1);
+    QCOMPARE(effectSpy.count(), 1);
+    QCOMPARE(imageSpy.count(), 1);
+    QCOMPARE(autoStartSpy.count(), 1);
 }
 
 void TestAppSettings::invalidFileValuesFallBackToDefaults()
@@ -57,13 +86,16 @@ void TestAppSettings::invalidFileValuesFallBackToDefaults()
     const QString path = dir.filePath(QStringLiteral("settings.ini"));
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
-    file.write("[appearance]\nthemeMode=bogus\nmaterial=bogus\n[i18n]\nlanguage=bogus\n");
+    file.write("[appearance]\nthemeMode=system\nmaterial=liquidGlass\neffect=disco\nbackgroundOpacity=0.4\n"
+               "[i18n]\nlanguage=bogus\n[startup]\nautoStart=maybe\n");
     file.close();
 
     AppSettings settings(path);
-    QCOMPARE(settings.themeMode(), QStringLiteral("system"));
+    QCOMPARE(settings.themeMode(), QStringLiteral("light"));
     QCOMPARE(settings.material(), QStringLiteral("solid"));
+    QCOMPARE(settings.effect(), QStringLiteral("none"));
     QCOMPARE(settings.language(), QStringLiteral("system"));
+    QCOMPARE(settings.autoStart(), false);
 }
 
 void TestAppSettings::invalidSetterInputFallsBackToDefault()
@@ -72,30 +104,68 @@ void TestAppSettings::invalidSetterInputFallsBackToDefault()
     AppSettings settings(dir.filePath(QStringLiteral("settings.ini")));
 
     settings.setThemeMode(QStringLiteral("dark"));
-    settings.setThemeMode(QStringLiteral("bogus"));
-    QCOMPARE(settings.themeMode(), QStringLiteral("system"));
+    settings.setThemeMode(QStringLiteral("system"));
+    QCOMPARE(settings.themeMode(), QStringLiteral("light"));
 
+    settings.setMaterial(QStringLiteral("acrylic"));
+    settings.setMaterial(QStringLiteral("transparent"));
+    QCOMPARE(settings.material(), QStringLiteral("solid"));
+    settings.setMaterial(QStringLiteral("frosted"));
+    QCOMPARE(settings.material(), QStringLiteral("solid"));
+    settings.setMaterial(QStringLiteral("liquidGlass"));
+    QCOMPARE(settings.material(), QStringLiteral("solid"));
     settings.setMaterial(QStringLiteral("bogus"));
     QCOMPARE(settings.material(), QStringLiteral("solid"));
 
+    settings.setEffect(QStringLiteral("starlight"));
+    QCOMPARE(settings.effect(), QStringLiteral("starlight"));
+    settings.setEffect(QStringLiteral("disco"));
+    QCOMPARE(settings.effect(), QStringLiteral("none"));
+    settings.setEffect(QStringLiteral("aurora"));
+    QCOMPARE(settings.effect(), QStringLiteral("aurora"));
+
     settings.setLanguage(QStringLiteral("fr_FR"));
     QCOMPARE(settings.language(), QStringLiteral("system"));
+}
+
+void TestAppSettings::backgroundImageAcceptsUrlAndPath()
+{
+    QTemporaryDir dir;
+    AppSettings settings(dir.filePath(QStringLiteral("settings.ini")));
+
+    const QString imagePath = dir.filePath(QStringLiteral("bg image.png"));
+    settings.setBackgroundImage(QUrl::fromLocalFile(imagePath).toString());
+    QCOMPARE(settings.backgroundImage(), imagePath);
+
+    settings.setBackgroundImage(QStringLiteral("  ") + imagePath + QStringLiteral("  "));
+    QCOMPARE(settings.backgroundImage(), imagePath);
+
+    settings.setBackgroundImage(QString());
+    QCOMPARE(settings.backgroundImage(), QString());
+    QCOMPARE(settings.backgroundImageUrl(), QUrl());
 }
 
 void TestAppSettings::persistsAcrossInstances()
 {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("settings.ini"));
+    const QString imagePath = dir.filePath(QStringLiteral("bg.png"));
     {
         AppSettings writer(path);
-        writer.setThemeMode(QStringLiteral("light"));
-        writer.setMaterial(QStringLiteral("frosted"));
+        writer.setThemeMode(QStringLiteral("dark"));
+        writer.setMaterial(QStringLiteral("acrylic"));
+        writer.setEffect(QStringLiteral("shimmer"));
         writer.setLanguage(QStringLiteral("en"));
+        writer.setBackgroundImage(imagePath);
+        writer.setAutoStart(true);
     }
     AppSettings reader(path);
-    QCOMPARE(reader.themeMode(), QStringLiteral("light"));
-    QCOMPARE(reader.material(), QStringLiteral("frosted"));
+    QCOMPARE(reader.themeMode(), QStringLiteral("dark"));
+    QCOMPARE(reader.material(), QStringLiteral("acrylic"));
+    QCOMPARE(reader.effect(), QStringLiteral("shimmer"));
     QCOMPARE(reader.language(), QStringLiteral("en"));
+    QCOMPARE(reader.backgroundImage(), imagePath);
+    QCOMPARE(reader.autoStart(), true);
 }
 
 QTEST_GUILESS_MAIN(TestAppSettings)

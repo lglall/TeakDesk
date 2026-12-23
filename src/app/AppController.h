@@ -3,6 +3,7 @@
 #include <QObject>
 
 class AppSettings;
+class AutoStartManager;
 class LanguageManager;
 class MaterialBackend;
 class QQmlEngine;
@@ -22,6 +23,7 @@ public:
 
 private:
     AppSettings *m_settings = nullptr;
+    AutoStartManager *m_autoStart = nullptr;
     ThemeManager *m_themeManager = nullptr;
     MaterialBackend *m_materialBackend = nullptr;
     LanguageManager *m_languageManager = nullptr;

@@ -1,6 +1,6 @@
 # AGENTS.md — TeakDesk 开发公约
 
-TeakDesk 是一款基于 Qt 6 + QML 的跨平台桌面效率工具。当前处于 MVP 阶段，范围只包含：**主窗口（占位壳）、系统托盘、设置窗口（主题 / 材质 / 语言）**。首要工程约束是**低内存占用、低 CPU 使用**，任何改动不得突破 `docs/PERFORMANCE.md` 的预算。
+TeakDesk 是一款基于 Qt 6 + QML 的跨平台桌面效率工具。当前处于 MVP 阶段，范围只包含：**主窗口（占位壳，可设背景图片与可选特效）、系统托盘、设置窗口（左右布局：常规 / 外观，含语言、开机启动、背景图片、材质、颜色模式、特效）**。首要工程约束是**低内存占用、低 CPU 使用**，任何改动不得突破 `docs/PERFORMANCE.md` 的预算。
 
 ## 文档地图（动手前先读）
 
@@ -19,12 +19,12 @@ TeakDesk 是一款基于 Qt 6 + QML 的跨平台桌面效率工具。当前处�
 ## 硬性红线
 
 1. **范围**：只做 `docs/PRD.md` 定义在 MVP 范围内的功能，不擅自增加功能、设置项或依赖。
-2. **性能**（详见 `docs/PERFORMANCE.md`）：驻留托盘 ≤60 MB、主窗口可见 ≤80 MB、设置窗口打开 ≤100 MB；空载 CPU 平均 ≤0.5%；禁止轮询定时器；隐藏窗口不渲染、不跑动画；动画只用 transform/opacity 且 `running` 绑定可见性。
+2. **性能**（详见 `docs/PERFORMANCE.md`）：驻留托盘 ≤60 MB、主窗口可见 ≤80 MB、设置窗口打开 ≤100 MB；空载 CPU 平均 ≤0.5%；禁止轮询定时器；隐藏窗口不渲染；**默认不使用任何 QML 动画**；唯一例外是默认关闭的可选特效层 `EffectLayer.qml`（极光 / 流光 / 星光），仅在特效开启且窗口可见、非最小化/隐藏并处于活动状态时运行，开启后按 `docs/PERFORMANCE.md` 的特效预算评估（E1 主窗口活动 ≤58 MB / ≤15%；E2 非活动/隐藏/最小化暂停，回到基线）。
 3. **QML 只做界面**：业务/系统逻辑一律放 C++。QML 中禁止硬编码颜色/圆角/间距（必须使用 `Theme` 单例令牌）；控件一律 `import QtQuick.Controls.Basic`（启动时 `QQuickStyle::setStyle("Basic")`）。
-4. **材质**：毛玻璃优先系统原生合成（Windows / macOS），Linux 按降级矩阵处理；液态玻璃是"原生模糊/透明底 + QML 质感层"，不能也不试图在 QML 里模糊桌面背景；禁止在 QML 中对大区域做实时模糊。
+4. **材质**：亚克力优先系统原生合成（Windows / macOS），Linux 按降级矩阵处理；透明、毛玻璃、液态玻璃已移除（历史配置值回退纯色）；禁止在 QML 中对大区域做实时模糊或使用 `ShaderEffect`/`MultiEffect`。
 5. **i18n**：所有用户可见文案必须 `qsTr()` / `tr()`，不得拼接句子；源语言为英文，改动文案后必须运行 `lupdate` 并同步 `i18n/teakdesk_zh_CN.ts` 译文。
-6. **跨平台**：`src/platform/` 之外的代码不得直接调用平台 API；Windows / macOS / Linux 三端必须保持可编译（CI 验证）。
-7. **设置键固定**：`appearance/themeMode`、`appearance/material`、`i18n/language`，取值见 `docs/ARCHITECTURE.md`，不得改名或随意增减。
+6. **跨平台**：`src/platform/` 之外的代码不得直接调用平台 API（含开机自启的注册表/plist/autostart 读取写）；Windows / macOS / Linux 三端必须保持可编译（CI 验证）。
+7. **设置键固定**：`appearance/themeMode`（light|dark）、`appearance/material`（solid|acrylic）、`appearance/effect`（none|aurora|shimmer|starlight）、`appearance/backgroundImage`（本地路径，空=无图）、`i18n/language`（system|zh_CN|en）、`startup/autoStart`（true|false），取值见 `docs/ARCHITECTURE.md`，不得改名或随意增减；历史 `appearance/backgroundOpacity` 已移除并忽略，历史 `themeMode=system` 回退 `light`，历史 `material` 的 `transparent`/`frosted`/`liquidGlass` 回退 `solid`，未知 `effect` 回退 `none`。
 
 ## 构建 / 运行 / 测试 / 翻译命令
 
@@ -94,17 +94,19 @@ TeakDesk/
 
 ## 工作方式（vibe coding 纪律）
 
-- 以 Sprint 为切片推进：Sprint 0 文档地基（已完成）→ Sprint 1 脚手架 → Sprint 2 托盘+主窗口 → Sprint 3 设置/主题/材质 → Sprint 4 多语言 → Sprint 5 性能验收与打包。
+- 以 Sprint 为切片推进：Sprint 0 文档地基（已完成）→ Sprint 1 脚手架 → Sprint 2 托盘+主窗口 → Sprint 3 设置/主题/材质 → Sprint 4 多语言 → Sprint 5 性能验收与打包 → Sprint 6 设置改版（左右布局、纯色/亚克力、浅色/深色、背景图片、开机启动、材质切换防闪、可选特效）。
 - 每个任务闭环：读相关文档 → 最小改动实现 → 构建 + 实际运行冒烟 → 回写文档 → 小结（改了什么、如何验证）。**未实际构建/运行验证的内容不得声称完成。**
-- 冒烟以 `docs/PRD.md` 验收用例（AC-01 ~ AC-15）和 `docs/TESTING.md` 清单为准。
+- 冒烟以 `docs/PRD.md` 验收用例（AC-01 ~ AC-17）和 `docs/TESTING.md` 清单为准。
 - 提交使用 Conventional Commits（`feat` / `fix` / `docs` / `perf` / `refactor` / `chore` / `test`），一次提交只做一件事。
 
 ## 已知陷阱
 
-- **Win10 没有 Mica**：毛玻璃用 `SetWindowCompositionAttribute`（Win11 22H2+ 用 `DWMWA_SYSTEMBACKDROP_TYPE`）。当前实现：Win10 用 `ACCENT_ENABLE_BLURBEHIND`（GradientColor `0x01000000` 仅启用模糊）+ QML 着色层，实测背景模糊可见；如再启用 acrylic 需复测拖动发滞。
-- **禁止无限循环动画**：液态玻璃高光扫过是激活时单次 1.2 s，Sprint 3 实测循环动画会让设置窗口静置 CPU 从 ≈0.16% 涨到 ≈7%。
+- **Win10 没有 Mica**：亚克力用 `SetWindowCompositionAttribute`（Win11 22H2+ 用 `DWMWA_SYSTEMBACKDROP_TYPE` 的 `TransientWindow`）。当前实现：Win10 用 `ACCENT_ENABLE_ACRYLICBLURBEHIND`（GradientColor `0x01000000` 仅启用亚克力模糊）+ QML 着色层；若拖动出现发滞需实测并回报（必要时退回 `ACCENT_ENABLE_BLURBEHIND` 并同步文档）。
+- **禁止动画与轮询（默认）**：应用默认不使用任何 QML 动画（曾因液态玻璃循环高光扫过导致设置窗口静置 CPU ≈7%，液态玻璃已整体移除）；唯一白名单是外观页“特效”开启后的 `src/ui/components/EffectLayer.qml`（极光 / 流光 / 星光，默认 `none` 不实例化任何动画对象，窗口隐藏、最小化或非活动时暂停）。不要引入 `Timer` 轮询或白名单之外的持续重绘。
+- **材质切换防闪**：切换材质不能同时改 QML 着色 alpha 与原生亚克力开关。开启亚克力时先开原生（QML 保持不透明）再延迟 60ms 切 QML alpha；关闭亚克力时先让 QML 恢复不透明再延迟 60ms 关原生。`MaterialBackend::applyToWindow(window, theme, material)` 显式接收目标材质，便于两阶段过渡；瞬切时用 `QTimer::singleShot`/单次定时器，不要用轮询。
 - **QML_SINGLETON 搭配静态 `create()` 的陷阱**：C++ 单例若可默认构造（包括构造函数带默认参数导致可无参调用），QML 引擎会直接默认构造而绕过 `create()`，产生第二个实例，QML 绑定收不到 C++ 服务实例的信号（Sprint 4 在 `AppSettings` 上踩过）。所有由 C++ 持有的 QML 单例（`AppSettings`、`ThemeManager`、`MaterialBackend`、`LanguageManager`、`WindowManager`）构造函数不得带使其可默认构造的默认参数。
-- **QML shader 采不到窗口背后的桌面**：液态玻璃只能是"原生模糊/透明底 + QML 高光/折射质感层"，不要尝试自写背景模糊。
-- **Linux**：无通用原生背景模糊协议；托盘依赖桌面环境（GNOME 需 AppIndicator 扩展）；无合成器时透明类材质退化为纯色。
-- **macOS**：托盘点击默认由系统弹菜单，双击行为需真机验证，菜单里提供"设置…"兜底；`.mm` 文件本机（Windows）无法编译，由 CI 验证。
-- **设置窗口关闭即销毁**（节省内存），不要改成长期隐藏驻留；主窗口关闭只是隐藏。
+- **Linux 输出名与 QML 模块目录冲突**：`qt_add_qml_module` 已指定独立 `OUTPUT_DIRECTORY`（`TeakDesk_qml_module`），否则 Linux 上无 `.exe` 后缀的 `TeakDesk` 可执行文件会与默认模块目录同名导致链接失败。
+- **Linux**：无通用原生背景模糊协议；托盘依赖桌面环境（GNOME 需 AppIndicator 扩展）；无合成器时亚克力退化为纯色；开机自启写 `~/.config/autostart/teakdesk.desktop`。
+- **macOS**：托盘点击默认由系统弹菜单，双击行为需真机验证，菜单里提供"设置…"兜底；`.mm` 文件本机（Windows）无法编译，由 CI 验证；开机自启写 LaunchAgent plist。
+- **设置窗口关闭即销毁**（可节省内存），不要改成长期隐藏驻留；主窗口关闭只是隐藏。
+- **背景图片内存**：主窗口背景 `Image` 必须保留 `sourceSize` 绑定窗口尺寸，避免 4K 大图原尺寸解码常驻（会突破性能预算）。
