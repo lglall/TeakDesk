@@ -40,7 +40,7 @@
 | 字号 | `fontCaption` / `fontBody` / `fontSubtitle` / `fontTitle` / `fontHeading` | 12 / 13 / 15 / 18 / 22 px |
 | 字重 | `fontWeightRegular` / `fontWeightMedium` / `fontWeightSemiBold` | 400 / 500 / 600 |
 | 字体 | `fontFamily`（按平台解析，不打包字体） | Windows：`Microsoft YaHei UI`；macOS：`PingFang SC`；Linux：`Noto Sans CJK SC`（缺失时由 Qt 回退系统字体） |
-| 时长 | `durationFast` / `durationNormal` / `durationSlow` | 120 / 180 / 280 ms |
+| 时长 | `durationFast` / `durationNormal` / `durationSlow` / `durationSweep` | 120 / 180 / 280 / 1200 ms |
 | 缓动 | `easingStandard` | `Easing.OutCubic` |
 
 ### 2.3 材质填充透明度
@@ -65,14 +65,16 @@
 | 纯色 `solid` | 不透明 `bgWindow` + 1px `borderStrong` 外框 | 无平台调用（成本最低） |
 | 透明 `transparent` | 半透明 `bgWindow` 着色层 + 外框 | 透明窗口（`Qt::FramelessWindowHint` + 窗口 color 透明）；依赖系统合成器 |
 | 毛玻璃 `frosted` | 原生背景模糊 + 半透明着色层 + 外框 | Windows：Win10 `SetWindowCompositionAttribute`（blur/acrylic，tint 取窗口底色）；Win11 22H2+ `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE)`。macOS：`NSVisualEffectView`（`blendingMode = BehindWindow`，`material = UnderWindowBackground`，`state = Active`，appearance 随有效明暗）。Linux：降级 `frostedDegraded`（α 0.88，无模糊） |
-| 液态玻璃 `liquidGlass` | 毛玻璃/透明底 + QML 质感层：① 1px 内高光描边（左上白色 35% → 右下 5%，深色主题 18% → 3%）；② 斜向柔和镜面高光带（低 alpha 线性渐变）；③ 缓慢流动光斑（仅活动且可见窗口） | 三端统一 QML（`GlassSurface.qml` 的 `MultiEffect`/`ShaderEffect`）；有原生模糊的平台叠加在原生底上；Linux 降级 `liquidGlassDegraded`（着色 + 质感层，无背景模糊） |
+| 液态玻璃 `liquidGlass` | 毛玻璃/透明底 + QML 质感层：① 内高光描边（上/左 1px 白色 35%、下/右 5%，深色主题 18% / 3%）；② 斜向柔和镜面高光带（低 alpha 线性渐变，静态）；③ 窗口激活时单次高光扫过（1200ms，不循环，结束即静态） | 三端统一 QML（`GlassSurface.qml` 的渐变图元 + 单次位移动画，不使用 `MultiEffect`/`ShaderEffect`）；有原生模糊的平台叠加在原生底上；Linux 降级 `liquidGlassDegraded`（着色 + 质感层，无背景模糊） |
 
 > QML 无法采样窗口背后的桌面，因此液态玻璃**必须**建立在原生模糊或半透明底之上；质感层只增强高光/折射观感，不承担背景模糊。
+>
+> 原生层（`MaterialBackend`）只负责启用/关闭系统背景模糊（及 Win11/macOS 的明暗外观）；窗口着色、透明度与液态玻璃质感层均由 QML `GlassSurface` 提供。
 
 ### 3.2 降级矩阵
 
-- Windows 10：无 Mica；毛玻璃用 `SetWindowCompositionAttribute`（Win10 acrylic 拖动发滞时的实测处置：改用 `ACCENT_ENABLE_BLURBEHIND`，或拖动期间回退为 blur，结论回写本节）。
-- Windows 11 22H2+：优先 DWM backdrop。
+- Windows 10：无 Mica；当前实现用 `SetWindowCompositionAttribute` 的 `ACCENT_ENABLE_BLURBEHIND`（GradientColor `0x01000000` 仅用于启用模糊，着色由 QML 层负责），实测背景模糊可见、无持续重绘（Sprint 3）。如后续改用 acrylic 需复测拖动发滞。
+- Windows 11 22H2+：优先 DWM backdrop（`DWMWA_SYSTEMBACKDROP_TYPE`，毛玻璃/液态玻璃用 `TransientWindow`（Acrylic））。
 - macOS 12+：`NSVisualEffectView`。
 - Linux：有合成器 → `frostedDegraded` / `liquidGlassDegraded`；无合成器 → 全部退化为 `solid`。
 
@@ -109,7 +111,7 @@
 |---|---|
 | 尺寸 | 固定 520×440，不可缩放 |
 | 标题栏 | 左：标题"设置 / Settings"（`fontBody`、`fontWeightMedium`）；右：关闭按钮；Esc 触发关闭 |
-| 内容外边距 | `space5`（左右）/ `space4`（上下），分组间距 `space5` |
+| 内容外边距 | `space4`（四周），分组间距 `space5` |
 | 分组 | ① 外观（主题模式、材质）② 语言（语言） |
 | 分组标题 | `fontCaption`、`textSecondary`，距卡片 `space2` |
 | 分组卡片 | `bgSurface`、`radiusLg`、1px `borderSubtle`、内边距 `space4`；行间距 `space3` |
@@ -129,10 +131,10 @@
 
 窗口最底层：材质填充 + 外框 + 液态玻璃质感层。
 
-- 属性：`effectiveMaterial`、`effectiveTheme`、`windowActive`、`windowVisible`。
-- 层级：`z: -1` 的纯色/半透明矩形（`bgWindow` × 材质 alpha，`radius: 0`）→ 液态玻璃质感层（仅 `liquidGlass*`）→ 1px 外框（`borderStrong` 或高光描边）。
-- 液态玻璃质感层：静态高光/渐变始终渲染；流动光斑动画 `running: windowVisible && windowActive && isLiquidGlass`。
-- 禁止嵌套 `ShaderEffectSource`、禁止全窗口 `MultiEffect` 实时模糊。
+- 属性：`windowActive`、`windowVisible`（由宿主窗口绑定）；内部读取 `MaterialBackend.effectiveMaterial` 与 `Theme` 令牌。
+- 层级：纯色/半透明矩形（`bgWindow` × 材质 alpha，`radius: 0`）→ 液态玻璃质感层（仅 `effectiveMaterial` 为 `liquidGlass` / `liquidGlassDegraded`）→ 1px 外框（`borderStrong`）。
+- 液态玻璃质感层：静态高光/渐变始终渲染；高光扫过（`shimmer`）仅在 `windowVisible && windowActive && isLiquidGlass` 时单次播放 1200ms，结束后静止在裁剪区外；窗口失活/隐藏立即停止并隐藏。
+- 禁止嵌套 `ShaderEffectSource`，禁止使用 `MultiEffect`/`ShaderEffect` 或对窗口做实时模糊。
 
 ### 5.2 `AppTitleBar.qml`
 
@@ -167,10 +169,9 @@
 
 | 动效 | 参数 | 约束 |
 |---|---|---|
-| 设置窗口显示淡入 | `opacity` 0→1，`durationFast`，`easingStandard`，仅一次 | 仅作用于新建设置窗口 |
-| 液态玻璃流动光斑 | `ShaderEffect` 时间 uniform，周期 10s，线性往复 | 仅 `visible && active && 有效材质为 liquidGlass*` 时 running，否则静态 |
+| 液态玻璃高光扫过 | `x` 位移动画，`durationSweep`（1200ms），`Easing.InOutSine`，单次 | 仅 `windowVisible && windowActive && 有效材质为 liquidGlass*` 时触发一次，结束即停，**不循环**；窗口失活/隐藏立即停止 |
 
-其它一切交互（悬停、按下、选中、切页）**不做动画**；禁止对 `width/height/x/y` 做 Layout 动画。
+其它一切交互（悬停、按下、选中、窗口显示、切页）**不做动画**；禁止对 `width/height/x/y` 做 Layout 动画。设置窗口显示不另做淡入（窗口出现即完整呈现）。
 
 ## 7. 图标与资源规范
 

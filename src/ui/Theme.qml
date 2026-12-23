@@ -2,7 +2,7 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    readonly property string effectiveTheme: "light"
+    readonly property string effectiveTheme: ThemeManager.effectiveTheme
 
     readonly property bool isDark: effectiveTheme === "dark"
 
@@ -56,4 +56,5 @@ QtObject {
     readonly property int durationFast: 120
     readonly property int durationNormal: 180
     readonly property int durationSlow: 280
+    readonly property int durationSweep: 1200
 }

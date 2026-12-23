@@ -43,4 +43,4 @@ jobs:
       - name: Test
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir build/ci --output-on-failure --no-tests=ignore
+        run: ctest --test-dir build/ci --output-on-failure

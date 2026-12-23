@@ -2,8 +2,11 @@
 
 #include <QObject>
 
+class AppSettings;
+class MaterialBackend;
 class QQmlEngine;
 class SingleInstanceGuard;
+class ThemeManager;
 class TrayController;
 class WindowManager;
 
@@ -17,6 +20,9 @@ public:
     void start();
 
 private:
+    AppSettings *m_settings = nullptr;
+    ThemeManager *m_themeManager = nullptr;
+    MaterialBackend *m_materialBackend = nullptr;
     TrayController *m_tray = nullptr;
     WindowManager *m_windowManager = nullptr;
 };

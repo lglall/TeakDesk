@@ -35,7 +35,7 @@
 | `Qt6::LinguistTools` | 构建期 `qt_add_translations` / lrelease |
 | `Qt6::Test` | 仅测试目标链接 |
 
-QML 导入：`QtQuick`、`QtQuick.Layouts`、`QtQuick.Controls.Basic`、`QtQuick.Effects`（仅 `GlassSurface.qml`，`MultiEffect`）、`TeakDesk`。
+QML 导入：`QtQuick`、`QtQuick.Layouts`、`QtQuick.Controls.Basic`、`TeakDesk`。液态玻璃质感层使用 QML 渐变图元与单次位移动画，无需 `QtQuick.Effects`。
 
 禁止引入：QtQuick3D、Multimedia、Charts、SQL、WebEngine、Concurrent 及任何第三方库。
 
@@ -81,7 +81,7 @@ TeakDesk/
   - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi`，macOS 链 AppKit。
   - 模块分阶段启用：Sprint 1–3 为 `Core Gui Qml Quick QuickControls2 Widgets Network`；Sprint 4 加 `LinguistTools`（CI 的 `install-qt-action` 同步加 `modules: qttools`）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`（`QtQuick.Controls.Basic` 不导出 `IconImage`）。
   - 静态资源用 `qt_add_resources(TeakDesk "teakdesk_assets" PREFIX "/assets" BASE "assets" FILES ...)` 打包，运行时路径 `:/assets/...`（QML 用 `qrc:/assets/...`）。
-  - `enable_testing()` + `add_subdirectory(tests)` 在 Sprint 3 随首批单测加入；之前 CI 用 `ctest --no-tests=ignore`。
+  - `enable_testing()` + `add_subdirectory(tests)` 已接入：Sprint 3 含 `tst_appsettings`、`tst_theme`、`tst_material`（测试目标直接编译对应 `.cpp`，Windows 额外链接 `dwmapi`，macOS 链接 AppKit）；Sprint 4 加 `tst_language`。
 - 编译选项：Release 默认优化即可；可评估 `-flto`，如影响构建或收益不明显则不加。
 - 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）。
 
@@ -124,7 +124,7 @@ D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src -ts i18n/teakdesk_zh_CN.ts
   1. checkout；用 `jurplel/install-qt-action` 安装 Qt 6.12.1（含所需模块与工具链）；
   2. Linux 额外安装构建依赖（X11 / xkbcommon / OpenGL 开发包、Ninja）；
   3. CMake configure Release + build；
-  4. 运行单测：`ctest --test-dir build/ci --output-on-failure --no-tests=ignore`，环境变量 `QT_QPA_PLATFORM=offscreen`（Sprint 3 起有实际单测后去掉 `--no-tests=ignore`）；
+  4. 运行单测：`ctest --test-dir build/ci --output-on-failure`，环境变量 `QT_QPA_PLATFORM=offscreen`；
   5. 三端均需绿灯，任何平台失败即阻断合并。
 - 推送至 GitHub 仓库后 CI 方可运行（远端仓库由用户创建）。
 

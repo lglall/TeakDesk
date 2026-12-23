@@ -98,7 +98,8 @@ TeakDesk/
 
 ## 已知陷阱
 
-- **Win10 没有 Mica**：毛玻璃用 `SetWindowCompositionAttribute`（Win11 22H2+ 用 `DWMWA_SYSTEMBACKDROP_TYPE`）。Win10 上 acrylic 模式拖动窗口可能发滞，若实测明显：改用 `ACCENT_ENABLE_BLURBEHIND`，或在拖动/缩放期间临时降级，实测结论回写 `docs/UI_DESIGN.md`。
+- **Win10 没有 Mica**：毛玻璃用 `SetWindowCompositionAttribute`（Win11 22H2+ 用 `DWMWA_SYSTEMBACKDROP_TYPE`）。当前实现：Win10 用 `ACCENT_ENABLE_BLURBEHIND`（GradientColor `0x01000000` 仅启用模糊）+ QML 着色层，实测背景模糊可见；如再启用 acrylic 需复测拖动发滞。
+- **禁止无限循环动画**：液态玻璃高光扫过是激活时单次 1.2 s，Sprint 3 实测循环动画会让设置窗口静置 CPU 从 ≈0.16% 涨到 ≈7%。
 - **QML shader 采不到窗口背后的桌面**：液态玻璃只能是"原生模糊/透明底 + QML 高光/折射质感层"，不要尝试自写背景模糊。
 - **Linux**：无通用原生背景模糊协议；托盘依赖桌面环境（GNOME 需 AppIndicator 扩展）；无合成器时透明类材质退化为纯色。
 - **macOS**：托盘点击默认由系统弹菜单，双击行为需真机验证，菜单里提供"设置…"兜底；`.mm` 文件本机（Windows）无法编译，由 CI 验证。

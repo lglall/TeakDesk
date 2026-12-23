@@ -20,7 +20,6 @@ Window {
 
     GlassSurface {
         anchors.fill: parent
-        effectiveMaterial: "solid"
         windowActive: window.active
         windowVisible: window.visible
     }

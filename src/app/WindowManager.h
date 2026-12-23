@@ -5,8 +5,11 @@
 #include <QWindow>
 #include <QtQml/qqmlregistration.h>
 
+class AppSettings;
+class MaterialBackend;
 class QJSEngine;
 class QQmlEngine;
+class ThemeManager;
 
 class WindowManager : public QObject
 {
@@ -16,7 +19,8 @@ class WindowManager : public QObject
     Q_PROPERTY(bool mainVisible READ mainVisible NOTIFY mainVisibleChanged)
 
 public:
-    explicit WindowManager(QQmlEngine *engine, QObject *parent = nullptr);
+    WindowManager(QQmlEngine *engine, AppSettings *settings, ThemeManager *themeManager,
+                  MaterialBackend *materialBackend, QObject *parent = nullptr);
     ~WindowManager() override;
 
     static WindowManager *create(QQmlEngine *engine, QJSEngine *jsEngine = nullptr);
@@ -35,8 +39,12 @@ signals:
 
 private:
     QWindow *createWindow(const QString &qmlType);
+    void applyMaterial();
 
     QQmlEngine *m_engine = nullptr;
+    AppSettings *m_settings = nullptr;
+    ThemeManager *m_themeManager = nullptr;
+    MaterialBackend *m_materialBackend = nullptr;
     QPointer<QWindow> m_mainWindow;
     QPointer<QWindow> m_settingsWindow;
 

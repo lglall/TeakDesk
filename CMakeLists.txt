@@ -18,11 +18,29 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     QuickControls2
     Widgets
     Network
+    Test
 )
 
 qt_standard_project_setup(REQUIRES 6.12)
 
 set_source_files_properties(src/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+if(WIN32)
+    set(TEAKDESK_PLATFORM_SOURCES
+        src/platform/win/WinMaterialBackend.h
+        src/platform/win/WinMaterialBackend.cpp
+    )
+elseif(APPLE)
+    set(TEAKDESK_PLATFORM_SOURCES
+        src/platform/mac/MacMaterialBackend.h
+        src/platform/mac/MacMaterialBackend.mm
+    )
+else()
+    set(TEAKDESK_PLATFORM_SOURCES
+        src/platform/linux/LinuxMaterialBackend.h
+        src/platform/linux/LinuxMaterialBackend.cpp
+    )
+endif()
 
 qt_add_executable(TeakDesk
     src/main.cpp
@@ -51,6 +69,13 @@ qt_add_qml_module(TeakDesk
     SOURCES
         src/app/WindowManager.h
         src/app/WindowManager.cpp
+        src/core/AppSettings.h
+        src/core/AppSettings.cpp
+        src/core/ThemeManager.h
+        src/core/ThemeManager.cpp
+        src/core/MaterialBackend.h
+        src/core/MaterialBackend.cpp
+        ${TEAKDESK_PLATFORM_SOURCES}
     QML_FILES
         src/ui/MainWindow.qml
         src/ui/SettingsWindow.qml
@@ -58,6 +83,8 @@ qt_add_qml_module(TeakDesk
         src/ui/components/AppTitleBar.qml
         src/ui/components/GlassSurface.qml
         src/ui/components/IconButton.qml
+        src/ui/components/SegmentedControl.qml
+        src/ui/components/SettingRow.qml
 )
 
 qt_add_resources(TeakDesk "teakdesk_assets"
@@ -96,3 +123,6 @@ elseif(APPLE)
     find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
     target_link_libraries(TeakDesk PRIVATE ${APPKIT_FRAMEWORK})
 endif()
+
+enable_testing()
+add_subdirectory(tests)

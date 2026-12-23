@@ -74,7 +74,6 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic     // 一律带 .Basic
-import QtQuick.Effects            // 仅 GlassSurface.qml
 import TeakDesk                   // C++ 注册类型与 Theme 单例
 ```
 

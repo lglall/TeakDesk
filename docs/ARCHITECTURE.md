@@ -69,14 +69,14 @@ main()
  ├─ setQuitOnLastWindowClosed(false)
  ├─ QQuickStyle::setStyle("Basic")
  ├─ SingleInstanceGuard: 已有实例 → 发送 "activate" → return 0
- ├─ AppSettings（读取三项设置）
  ├─ QQmlEngine 创建
- ├─ LanguageManager.attach(engine)：按设置安装 QTranslator
- ├─ ThemeManager：解析有效明暗，监听 colorSchemeChanged
- ├─ TrayController：创建托盘 + 菜单，连接信号
- ├─ WindowManager：loadFromModule("TeakDesk", "MainWindow") → show()
- ├─ MaterialBackend：对主窗口 apply(当前有效材质, 有效主题)
- └─ 进入事件循环
+ └─ AppController:
+      ├─ AppSettings（读取三项设置）
+      ├─ ThemeManager（解析有效明暗，监听 colorSchemeChanged）
+      ├─ MaterialBackend::instantiate()（按平台创建后端并探测能力）
+      ├─ TrayController（托盘 + 菜单，连接信号）
+      ├─ WindowManager：setRequestedMaterial → loadFromModule("TeakDesk", "MainWindow") → applyMaterial
+      └─ start()：showMain()
 ```
 
 启动时**不创建**设置窗口。
@@ -90,14 +90,16 @@ QSystemTrayIcon::activated(DoubleClick)
   └─ TrayController::settingsRequested()
        └─ WindowManager::openSettings()
             ├─ 已存在？ → show() + raise() + requestActivate()
-            └─ 不存在？ → 动态加载 SettingsWindow → apply 当前材质 → show() + requestActivate()
+            └─ 不存在？ → 动态加载 SettingsWindow → applyToWindow(当前有效材质/主题) → show() + requestActivate()
 ```
 
 设置窗口关闭（关闭按钮 / Esc / Alt+F4）：
 
 ```
-SettingsWindow onClosing → 事件接受 → WindowManager::onSettingsClosed()
-  └─ QWindow::deleteLater()，指针置空
+SettingsWindow onClosing → 事件接受 → WindowManager::settingsClosed(window)
+  ├─ MaterialBackend::detachWindow(window)（macOS 移除 NSVisualEffectView）
+  ├─ window->deleteLater()，指针置空
+  └─ destroyed 后：engine->trimComponentCache(); engine->collectGarbage()（释放 QML 缓存）
 ```
 
 ### 5.2 托盘显示/隐藏主窗口
@@ -116,17 +118,18 @@ AppSettings.themeModeChanged ─┐
 QStyleHints.colorSchemeChanged ─┼─→ ThemeManager 重新解析 effectiveTheme
                                 │      ├─ effectiveThemeChanged（变化时）
                                 │      ├─ QML：Theme 令牌绑定自动重算 → 界面刷新
-                                │      └─ MaterialBackend.refresh()：按新主题更新原生着色
+                                │      └─ WindowManager::applyMaterial() → MaterialBackend::applyToWindow()（更新原生模糊/明暗外观）
 ```
 
 ### 5.4 材质切换
 
 ```
 AppSettings.materialChanged
-  └─ WindowManager::applyMaterialToWindows()
-       ├─ MaterialBackend::resolveMaterial(requested, capabilities) → EffectiveMaterial
-       ├─ MaterialBackend::apply(window, effectiveMaterial, effectiveTheme)  # 原生层
-       └─ QML GlassSurface 绑定 settings.material + 降级结果，切换着色/质感层
+  └─ WindowManager::applyMaterial()
+       ├─ MaterialBackend::setRequestedMaterial(material)
+       │     └─ resolveMaterial(requested, capabilities) → 变化时发 effectiveMaterialChanged
+       │           └─ QML GlassSurface 绑定 MaterialBackend.effectiveMaterial / degraded，切换着色与质感层
+       └─ MaterialBackend::applyToWindow(window, effectiveTheme)  # 原生层：按 effectiveMaterial 开关系统背景模糊
 ```
 
 ### 5.5 语言切换
@@ -153,7 +156,7 @@ Windows 本地管道按会话隔离；macOS/Linux 在服务名中附带用户名
 | 窗口 | 创建时机 | 关闭行为 | 备注 |
 |---|---|---|---|
 | 主窗口 | 启动时 1 次 | 隐藏（不销毁），进程继续驻留托盘 | 应用退出时随应用销毁 |
-| 设置窗口 | 首次打开时动态创建 | 销毁（`deleteLater`），释放 QML 对象与纹理 | 设置状态在 C++，不随窗口销毁丢失 |
+| 设置窗口 | 首次打开时动态创建 | 销毁（`deleteLater`），释放 QML 对象与纹理，随后裁剪 QML 组件缓存并触发 GC | 设置状态在 C++，不随窗口销毁丢失 |
 
 窗口 QML 根节点约定：`flags: Qt.Window | Qt.FramelessWindowHint`，窗口 `color` 为透明，填充与材质由 `GlassSurface` 负责；拖动/缩放优先 `startSystemMove()` / `startSystemResize()`，返回失败时才使用手动兜底。
 
@@ -170,6 +173,8 @@ Windows 本地管道按会话隔离；macOS/Linux 在服务名中附带用户名
 
 - 用户选择（`AppSettings.material`）永不因降级被改写；降级只影响 `EffectiveMaterial` 与设置页提示文案。
 - 液态玻璃的质感层是 QML（`GlassSurface.qml`），只覆盖窗口背景层；它不负责背景模糊。
+- 原生层（`MaterialBackend::applyToWindow`）只启用/关闭系统背景模糊（Win10 `ACCENT_ENABLE_BLURBEHIND`；Win11 `DWMWA_SYSTEMBACKDROP_TYPE`；macOS `NSVisualEffectView`），窗口着色与透明度统一由 QML 材质层完成。
+- Linux 端合成器判定以平台插件为准：`offscreen` / `minimal` 视为无合成器（退化 `solid`），其余视为有合成器（`FrostedDegraded` / `LiquidGlassDegraded`，无背景模糊）。
 
 ## 8. 语言解析规则
 
@@ -195,6 +200,6 @@ Windows 本地管道按会话隔离；macOS/Linux 在服务名中附带用户名
 
 ## 11. 模块边界约定
 
-- QML 可直接读写：`AppSettings`（三项设置属性）、`ThemeManager.effectiveTheme`、`LanguageManager` 状态、`WindowManager` 的方法（`openSettings`、`hideMain`、`showMain`、`onSettingsClosed`）。
-- 其余 C++ 类型不对 QML 暴露（`MaterialBackend`、平台类、`SingleInstanceGuard` 仅内部使用）。
+- QML 可直接读写：`AppSettings`（三项设置属性）、`ThemeManager.effectiveTheme`、`MaterialBackend.effectiveMaterial` / `MaterialBackend.degraded`、`WindowManager` 的方法（`openSettings`、`hideMain`、`showMain`、`toggleMain`、`minimizeMain`、`settingsClosed`）、`Theme` 令牌单例；Sprint 4 加入 `LanguageManager` 状态。
+- 其余 C++ 类型不对 QML 暴露（`TrayController`、`SingleInstanceGuard`、`AppController` 与各平台后端类仅内部使用）。
 - 新增 QML 可见 C++ 类型必须注册进 `TeakDesk` 模块并在此文档登记。
