@@ -1,0 +1,124 @@
+# CODING_STANDARDS — 编码规范
+
+## 1. 通用
+
+- 文件编码 UTF-8（无 BOM），换行 LF，文件末尾保留一个换行。
+- 缩进统一 4 空格；行宽建议 ≤ 120 字符。
+- 注释只写"为什么"，且保持简短；不写变更日志式注释（"added for Sprint 3"）。
+- 代码标识符用英文；文档、提交信息（描述部分）用中文。
+
+## 2. C++20 规范
+
+### 2.1 文件与命名
+
+| 对象 | 规则 | 示例 |
+|---|---|---|
+| 文件 | 与主类同名，`.h` + `.cpp`（平台层 `.mm`） | `AppSettings.h` / `AppSettings.cpp` |
+| 头文件保护 | 一律 `#pragma once` | |
+| 类型（类/结构体/枚举） | PascalCase | `MaterialBackend`、`EffectiveMaterial` |
+| 函数 / 局部变量 / 参数 | camelCase | `resolveMaterial()`、`effectiveTheme` |
+| 成员变量 | `m_` + camelCase | `m_mainWindow` |
+| 静态常量 | `k` + PascalCase | `kDefaultWidth` |
+| 枚举值 | PascalCase，`enum class` | `Material::LiquidGlass` |
+| 信号 | 属性变化 `<prop>Changed`；动作请求 `xxxRequested` | `mainVisibleChanged`、`settingsRequested` |
+| 槽 | 动词短语；私有槽 `on` + 信号名（连接处 lambda 优先） | |
+
+- include 顺序：自身头文件 → Qt 头文件 → 标准库；能用前向声明就不 include。
+- 不使用 `using namespace`（源文件中如需可限定在函数内）。
+
+### 2.2 Qt 惯用法
+
+- QObject 派生类首行 `Q_OBJECT`。
+- 所有 `Q_PROPERTY` 必须带 `NOTIFY` 信号（除真正的常量属性），`READ` 返回 `const` 引用或值。
+- 语法统一用 `signals:` / `slots:` / `emit` / `Q_SIGNAL` 以外的标准关键字（即：`signals:`、`slots:`、`emit`）。
+- 对 QML 暴露的 C++ 类型：`QML_ELEMENT`（单例用 `QML_SINGLETON`），仅暴露架构文档登记过的接口。
+- 字符串字面量用 `QStringLiteral` / `QLatin1StringView`；用户可见文案用 `tr()` / `QCoreApplication::translate()`。
+- 枚举跨 QML 使用时用 `Q_ENUM`。
+- 纯函数（`resolveTheme`、`resolveLanguage`、`resolveMaterial`）声明为 `static`，不依赖任何全局/成员状态，便于单测。
+
+### 2.3 内存与资源
+
+- QObject 一律父子所有权；非 QObject 用值语义或 `std::unique_ptr`。
+- 禁止裸 `delete`（对象销毁用 `deleteLater()` 或 `QScopedPointer`/`std::unique_ptr` 的自定义 deleter）。
+- 禁止全局单例宏；需要共享的服务由 `AppController` 持有并注入/注册到 QML。
+- 窗口销毁必须走 `WindowManager`，其他模块不直接 `delete` 窗口。
+
+### 2.4 禁止事项
+
+- 以异常做控制流；捕获后静默吞掉。
+- 阻塞 GUI 线程（同步网络、大文件 IO、长耗时计算）。
+- 在 `src/platform/` 之外包含平台头文件或调用平台 API（`windows.h`、`AppKit` 等）。
+- 引入架构与技术栈文档之外的 Qt 模块或第三方库。
+- 轮询定时器（包括"状态检查"类 `QTimer`、`QTRY_*` 之外的循环等待）。
+- 魔法数字/硬编码文案：重复出现的值必须成为命名常量或令牌。
+
+### 2.5 日志
+
+- 按模块声明日志分类：`Q_LOGGING_CATEGORY(lcApp, "teakdesk.app")`、`teakdesk.core`、`teakdesk.platform`。
+- 输出用 `qCDebug` / `qCWarning`；不打印用户文件路径以外的敏感信息；MVP 不写日志文件。
+
+## 3. QML 规范
+
+### 3.1 文件与结构
+
+- 文件 PascalCase，与根组件名一致；单文件建议 ≤ 150 行，超出即拆分组件。
+- 根节点可访问性/子元素默认属性明确；对外暴露的属性用 `required property` 或带默认值的 `property`，组件间不通过既成事实的 `id` 互相访问。
+- `id` 用小驼峰（`titleBar`、`themeCard`）。
+- 元素顺序：属性 → 子元素 → 信号处理器。
+
+### 3.2 导入
+
+只允许：
+
+```qml
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic     // 一律带 .Basic
+import QtQuick.Effects            // 仅 GlassSurface.qml
+import TeakDesk                   // C++ 注册类型与 Theme 单例
+```
+
+禁止 `import QtQuick.Controls`（不带样式的导入）、禁止 `QtQuick.Controls` 其它样式、禁止 `QtQuick.Window` 的重复导入（`Window` 在 `QtQuick` 中可用）。
+
+### 3.3 禁止事项
+
+- 在 QML 中写业务逻辑、文件/网络 I/O、状态机；复杂 JavaScript（函数 > 15 行，或含多分支业务判断）一律移到 C++。
+- 硬编码颜色、字号、间距、圆角、时长——必须使用 `Theme.xxx` 令牌；仅液态玻璃质感层的白色高光渐变允许在 `GlassSurface.qml` 内使用字面量 rgba，并在注释标明属于材质层。
+- 轮询 `Timer`；隐式 `Layout` 尺寸动画；对 `width/height/x/y` 做动画（白名单见表见 `docs/UI_DESIGN.md` 第 6 节）。
+- 用命令式赋值覆盖本应绑定驱动的属性（必要时用 `Binding` 或重算绑定）。
+
+### 3.4 绑定与性能
+
+- 优先属性绑定表达派生状态；`Connections` 处理 C++ 信号到 UI 的转发。
+- 动画 `running` 必须绑定 `visible`（液态玻璃还需 `active`），窗口隐藏时不得有活动动画。
+- 列表/重复委托 MVP 中不存在；后续新增前须先过 `docs/PERFORMANCE.md` 评审。
+- 每个 QML 文件只承担一件事；`GlassSurface` 是唯一允许使用 `MultiEffect`/`ShaderEffect` 的组件。
+
+## 4. i18n 规范
+
+- 源语言：英文；译文：简体中文（`i18n/teakdesk_zh_CN.ts`）。
+- QML 用 `qsTr("...")`（上下文自动为文件名）；C++ 用 `tr()`（上下文为类名）。
+- 完整句子 + 占位符（`%1`、复数 `%n`），禁止 `tr("A") + tr("B")` 式拼接。
+- 枚举→文案的映射在代码中集中处理，不在多个文件重复书写同一文案；新增/修改文案的同一提交内运行 `lupdate` 并填写译文。
+- 菜单等 C++ 持有文案的场景，必须提供 `retranslate()` 并在 `LanguageManager::languageChanged` 时调用。
+- 设置窗口内选项文案与托盘菜单、窗口标题、占位文案全部纳入翻译，不允许硬编码中文或英文。
+
+## 5. 资源规范
+
+- `assets/icons/`：单色 SVG；`assets/tray/`：PNG 与 macOS 模板图；命名小写，单词用 `_` 或连字符统一（现状：`tray_16.png`、`app.svg`）。
+- 资源通过 `qt_add_qml_module` 的 `RESOURCES` 打包进可执行文件/资源系统，不读散落外部文件。
+- 不打包字体、不引入位图装饰。
+
+## 6. 提交规范
+
+- Conventional Commits：`feat(app): ...`、`fix(ui): ...`、`docs: ...`、`perf: ...`、`refactor: ...`、`chore: ...`、`test: ...`。
+- 一次提交只做一件事；不提交 `build/`、用户配置、`*.user`。
+- 涉及行为/约定变化的提交，必须同时包含对应 `docs/` 更新。
+
+## 7. 完成定义（DoD）
+
+1. `cmake --build --preset debug` 通过，无新增编译警告。
+2. 相关单测 `ctest` 通过；涉及界面则在 Windows 本机实际启动冒烟对应 AC 用例。
+3. 文案改动已 `lupdate` 且 `ts` 无新增未翻译条目。
+4. 受影响的文档已回写；性能相关改动附 `docs/PERFORMANCE.md` 实测记录。
+5. 未超出 MVP 范围、未新增未登记依赖。
