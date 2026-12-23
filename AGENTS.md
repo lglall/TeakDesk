@@ -77,7 +77,7 @@ TeakDesk/
 ├─ .github/workflows/ci.yml   # 三平台构建 + 单测
 ├─ docs/                      # 产品、架构、技术栈、UI、编码、性能、测试文档
 ├─ assets/
-│  ├─ icons/                  # 应用图标与界面 SVG 图标（单色）
+│  ├─ icons/                  # 应用图标 PNG / ICO
 │  └─ tray/                   # 托盘 PNG / macOS 模板图
 ├─ i18n/                      # teakdesk_zh_CN.ts
 ├─ src/

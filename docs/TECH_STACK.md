@@ -32,7 +32,6 @@
 | `Qt6::QuickControls2` | Basic 风格控件 |
 | `Qt6::Widgets` | **仅**用于 `QSystemTrayIcon` 与 `QMenu`（不显示任何 QWidget） |
 | `Qt6::Network` | 仅用于 `QLocalServer` / `QLocalSocket` 单实例 |
-| `Qt6::Svg` | 单色 SVG 图标渲染（`IconImage` 着色） |
 | `Qt6::LinguistTools` | 构建期 `qt_add_translations` / lrelease |
 | `Qt6::Test` | 仅测试目标链接 |
 
@@ -59,8 +58,8 @@ TeakDesk/
 ├─ .github/workflows/ci.yml
 ├─ docs/          PRD · ARCHITECTURE · TECH_STACK · UI_DESIGN · CODING_STANDARDS · PERFORMANCE · TESTING
 ├─ assets/
-│  ├─ icons/      app.svg + 界面单色 SVG（minimize.svg、close.svg、settings.svg …）
-│  └─ tray/       tray_16/32/48.png、app.ico、trayTemplate.png + @2x（macOS 菜单栏模板图）
+│  ├─ icons/      app_16/32/64/256.png + app.ico（应用图标）
+│  └─ tray/       tray_16/32/48.png、trayTemplate.png + @2x（macOS 菜单栏模板图）
 ├─ i18n/          teakdesk_zh_CN.ts
 ├─ src/
 │  ├─ main.cpp
@@ -80,7 +79,8 @@ TeakDesk/
   - `qt_add_qml_module(TeakDesk URI TeakDesk VERSION 1.0 QML_FILES ... RESOURCES assets/...)`；`Theme.qml` 设置 `QT_QML_SINGLETON_TYPE TRUE`。
   - `qt_add_translations(TeakDesk TS_FILES i18n/teakdesk_zh_CN.ts RESOURCE_PREFIX "/i18n")`（Sprint 4 启用）。
   - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi`，macOS 链 AppKit。
-  - 模块分阶段启用：Sprint 1 为 `Core Gui Qml Quick QuickControls2 Widgets Network`；Sprint 2 加 `Svg`；Sprint 4 加 `LinguistTools`（CI 的 `install-qt-action` 同步加 `modules: qtsvg` / `qttools`）。
+  - 模块分阶段启用：Sprint 1–3 为 `Core Gui Qml Quick QuickControls2 Widgets Network`；Sprint 4 加 `LinguistTools`（CI 的 `install-qt-action` 同步加 `modules: qttools`）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`（`QtQuick.Controls.Basic` 不导出 `IconImage`）。
+  - 静态资源用 `qt_add_resources(TeakDesk "teakdesk_assets" PREFIX "/assets" BASE "assets" FILES ...)` 打包，运行时路径 `:/assets/...`（QML 用 `qrc:/assets/...`）。
   - `enable_testing()` + `add_subdirectory(tests)` 在 Sprint 3 随首批单测加入；之前 CI 用 `ctest --no-tests=ignore`。
 - 编译选项：Release 默认优化即可；可评估 `-flto`，如影响构建或收益不明显则不加。
 - 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）。
@@ -142,4 +142,4 @@ MVP 要求 Windows 打包在 Sprint 5 实际走通；macOS/Linux 打包脚本落
 
 - 零第三方库（不引入 spdlog、fmt、nlohmann 等），只用 Qt 自带能力。
 - 字体不打包，使用系统字体（分平台家族名见 `docs/UI_DESIGN.md`）。
-- 资源保持精简：`assets/` 仅单色 SVG 与少量托盘 PNG，总量目标 < 200 KB。
+- 资源保持精简：`assets/` 仅应用/托盘 PNG 与 `app.ico`，总量目标 < 200 KB。

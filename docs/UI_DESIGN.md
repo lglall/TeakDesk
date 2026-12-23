@@ -26,9 +26,9 @@
 | `accent` | `#A55A24` | `#E19A5C` | 主强调色（柚木色，呼应 Teak） |
 | `accentHover` | `#8F4E1F` | `#EBAE77` | 强调色悬停 |
 | `accentPressed` | `#7A421A` | `#F2C08F` | 强调色按下 |
-| `onAccent` | `#FFFFFF` | `#1A1208` | 强调色上的文字（对比度 ≥ 4.5:1） |
+| `textOnAccent` | `#FFFFFF` | `#1A1208` | 强调色上的文字（对比度 ≥ 4.5:1） |
 | `danger` | `#C53A2F` | `#F07267` | 关闭按钮悬停底色 |
-| `onDanger` | `#FFFFFF` | `#FFFFFF` | 危险色上的图标 |
+| `textOnDanger` | `#FFFFFF` | `#FFFFFF` | 危险色上的图标 |
 | `focusRing` | `#A55A24` | `#E19A5C` | 键盘焦点描边 2px |
 
 ### 2.2 间距 / 圆角 / 字号 / 字重
@@ -136,22 +136,24 @@
 
 ### 5.2 `AppTitleBar.qml`
 
-- 属性：`title`、`iconSource`、`buttons`（模型：`minimize` / `close` / `hideToTray`）。
-- 40px 高；拖拽区调用 `window.startSystemMove()`；按钮区不参与拖拽。
+- 属性：`title`、`iconSource`、`showMinimizeButton`、`windowRef`（宿主 Window，用于 `startSystemMove()`）。
+- 40px 高；整条标题栏为拖拽区（`onPressed` 调 `windowRef.startSystemMove()`），按钮覆盖其上不参与拖拽。
 - 发出信号：`minimizeClicked()`、`closeClicked()`。
+- 布局：左起 `space4` 应用图标 16px + 标题（`fontBody` / `fontWeightMedium`）；右侧按钮组右间距 `space1`、按钮间距 `space1`。
 
 ### 5.3 `IconButton.qml`
 
-- 28×28，`radiusSm`，图标 14–16px（单色 SVG，经 `IconImage.color` 着色）。
-- 状态：默认透明底 `textSecondary`；悬停 `bgSurfaceHover` + `textPrimary`；按下 `bgSurfaceActive`。
-- `variant: "danger"`（关闭按钮）：悬停底色 `danger`，图标 `onDanger`。
-- 焦点：2px `focusRing`。
+- 28×28，`radiusSm`，内部 16×16 图标区（默认属性 `glyph` 由调用方放入图形并居中）。
+- 状态：默认透明底、图形 `textSecondary`；悬停底色 `bgSurfaceHover`、图形 `textPrimary`。
+- `danger: true`（关闭按钮）：悬停底色 `danger`、图形 `textOnDanger`。
+- 图形颜色经只读属性 `glyphColor` 提供，调用方图形绑定该属性即可随主题/状态变化（不依赖 `IconImage`）。
+- 键盘焦点：`activeFocusOnTab`，焦点时 2px `focusRing` 描边，Space/Return 触发 `clicked()`。
 
 ### 5.4 `SegmentedControl.qml`
 
 - 单选用分段控件；属性：`options: [{ text, value }]`、`currentValue`、`onActivated(value)`。
 - 尺寸：高 32px；轨道 `bgSurfaceActive`、`radiusMd`、内边距 2px；选项 `radiusSm`、水平内边距 `space3`、文字 `fontBody`。
-- 选中项：底色 `accent`、文字 `onAccent`、`fontWeightSemiBold`；悬停 `accentHover`、按下 `accentPressed`。
+- 选中项：底色 `accent`、文字 `textOnAccent`、`fontWeightSemiBold`；悬停 `accentHover`、按下 `accentPressed`。
 - 未选中项：文字 `textSecondary`；悬停底色 `bgSurfaceHover`。
 - 键盘：获得焦点后左右方向键移动选中；焦点显示 `focusRing`。
 - 状态切换为即时颜色变化，无补间动画；宽度不随文字动画变化。
@@ -172,12 +174,16 @@
 
 ## 7. 图标与资源规范
 
+MVP 图标以 PNG/ICO 提供，**不引入 `Qt6::Svg`**（`QtQuick.Controls.Basic` 不导出 `IconImage`，单色 SVG 无法按令牌着色；标题栏控制图标改用 QML 图元绘制）。
+
 | 资源 | 规格 |
 |---|---|
-| 界面图标 | 单色 SVG，`viewBox 0 0 16 16` 或 `24 24`，描边 1.5px，统一由 `IconImage` 着色，不提供多色版本 |
-| 应用图标 | `assets/icons/app.svg` + 导出 `app.ico`（16/24/32/48/64/128/256） |
-| 托盘图标（Windows/Linux） | `assets/tray/tray_16.png`、`tray_32.png`、`tray_48.png`（及 @2x 可选） |
-| 托盘图标（macOS 菜单栏） | 模板图 `trayTemplate.png` + `trayTemplate@2x.png`（黑/透明，设置 `setIsMask(true)`） |
+| 应用图标 | `assets/icons/app_16.png`、`app_32.png`、`app_64.png`、`app_256.png`；多尺寸 `app.ico`（16/32/48/64/128/256，PNG 压缩条目）；造型：柚木色圆角方块 + 白色 "T" |
+| 标题栏图标 | `app_32.png`（显示 16px，`sourceSize 32` 保证高分屏清晰） |
+| 窗口控制按钮图形 | QML 图元绘制：最小化 = 10×1.5 横线；关闭 = 12×1.5 双线交叉 ±45°；颜色绑定 `IconButton.glyphColor`，不依赖位图 |
+| 托盘图标（Windows/Linux） | `assets/tray/tray_16.png`、`tray_32.png`、`tray_48.png` |
+| 托盘图标（macOS 菜单栏） | 模板图 `assets/tray/trayTemplate.png`（18px）+ `trayTemplate@2x.png`（36px），黑色 + 透明背景，`icon.setIsMask(true)` |
+| 打包方式 | `qt_add_resources(... PREFIX "/assets" BASE "assets")`，运行时路径 `:/assets/...` / `qrc:/assets/...` |
 | 禁止 | 打包字体、大尺寸位图、装饰性插图 |
 
 ## 8. 文案规范

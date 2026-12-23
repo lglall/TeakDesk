@@ -10,7 +10,6 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# 模块按 Sprint 逐步启用：Sprint 2 加 Svg，Sprint 4 加 LinguistTools
 find_package(Qt6 6.12 REQUIRED COMPONENTS
     Core
     Gui
@@ -23,8 +22,18 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
 
 qt_standard_project_setup(REQUIRES 6.12)
 
+set_source_files_properties(src/ui/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_executable(TeakDesk
     src/main.cpp
+    src/app/AppController.h
+    src/app/AppController.cpp
+    src/app/SingleInstanceGuard.h
+    src/app/SingleInstanceGuard.cpp
+    src/app/TrayController.h
+    src/app/TrayController.cpp
+    src/core/Logging.h
+    src/core/Logging.cpp
 )
 
 set_target_properties(TeakDesk PROPERTIES
@@ -39,8 +48,36 @@ set_target_properties(TeakDesk PROPERTIES
 qt_add_qml_module(TeakDesk
     URI TeakDesk
     VERSION 1.0
+    SOURCES
+        src/app/WindowManager.h
+        src/app/WindowManager.cpp
     QML_FILES
         src/ui/MainWindow.qml
+        src/ui/SettingsWindow.qml
+        src/ui/Theme.qml
+        src/ui/components/AppTitleBar.qml
+        src/ui/components/GlassSurface.qml
+        src/ui/components/IconButton.qml
+)
+
+qt_add_resources(TeakDesk "teakdesk_assets"
+    PREFIX "/assets"
+    BASE "assets"
+    FILES
+        assets/icons/app_16.png
+        assets/icons/app_32.png
+        assets/icons/app_64.png
+        assets/tray/tray_16.png
+        assets/tray/tray_32.png
+        assets/tray/tray_48.png
+        assets/tray/trayTemplate.png
+        assets/tray/trayTemplate@2x.png
+)
+
+target_include_directories(TeakDesk PRIVATE
+    src
+    src/app
+    src/core
 )
 
 target_link_libraries(TeakDesk PRIVATE

@@ -36,6 +36,7 @@
 | `src/core/ThemeManager` | C++ | 模式 → 有效明暗；监听 `QStyleHints::colorScheme()`；暴露 Q_PROPERTY；纯函数 `resolveTheme(mode, systemScheme)` |
 | `src/core/LanguageManager` | C++ | 安装/卸载 `QTranslator`，调用 `QQmlEngine::retranslate()`，发出 `languageChanged()`；纯函数 `resolveLanguage(mode, uiLanguages)` |
 | `src/core/MaterialBackend` | C++ | 抽象接口 `apply(QWindow*, EffectiveMaterial, EffectiveTheme)` / `refresh()`；工厂 `create()`；纯函数 `resolveMaterial(requested, capabilities)` |
+| `src/core/Logging` | C++ | 日志分类：`teakdesk.app` / `teakdesk.core` / `teakdesk.platform` |
 | `src/platform/win/` | C++ | `WinMaterialBackend`：Win10 `SetWindowCompositionAttribute`；Win11 22H2+ `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE)` |
 | `src/platform/mac/` | ObjC++ | `MacMaterialBackend`：`NSVisualEffectView`（behindWindow） |
 | `src/platform/linux/` | C++ | `LinuxMaterialBackend`：降级实现（半透明着色，无原生模糊） |

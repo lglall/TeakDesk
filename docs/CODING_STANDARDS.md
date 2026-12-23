@@ -105,9 +105,10 @@ import TeakDesk                   // C++ 注册类型与 Theme 单例
 
 ## 5. 资源规范
 
-- `assets/icons/`：单色 SVG；`assets/tray/`：PNG 与 macOS 模板图；命名小写，单词用 `_` 或连字符统一（现状：`tray_16.png`、`app.svg`）。
-- 资源通过 `qt_add_qml_module` 的 `RESOURCES` 打包进可执行文件/资源系统，不读散落外部文件。
-- 不打包字体、不引入位图装饰。
+- `assets/icons/`：应用图标 PNG（`app_16/32/64/256.png`）与 `app.ico`；`assets/tray/`：托盘 PNG 与 macOS 模板图（`tray_16.png`、`trayTemplate@2x.png`）。命名 `snake_case`；macOS `@2x` 后缀按平台惯例保留。
+- 不引入 `Qt6::Svg`：界面控制图形用 QML 图元按令牌绘制（见 `docs/UI_DESIGN.md` 第 7 节），不新增 SVG 图标资源；如确需改变，先更新 `docs/TECH_STACK.md` 与 `docs/UI_DESIGN.md`。
+- 静态资源用 `qt_add_resources` 以 `PREFIX "/assets"` 打包，运行时统一通过 `:/assets/...` 或 `qrc:/assets/...` 引用，不读散落外部文件。
+- 不打包字体、不引入位图装饰；新增/调整图标资源须同步 `docs/UI_DESIGN.md` 第 7 节清单。
 
 ## 6. 提交规范
 
