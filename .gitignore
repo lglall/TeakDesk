@@ -1,0 +1,6 @@
+build/
+*.user
+CMakeLists.txt.user
+compile_commands.json
+.cache/
+.qt/
