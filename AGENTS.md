@@ -100,6 +100,7 @@ TeakDesk/
 
 - **Win10 没有 Mica**：毛玻璃用 `SetWindowCompositionAttribute`（Win11 22H2+ 用 `DWMWA_SYSTEMBACKDROP_TYPE`）。当前实现：Win10 用 `ACCENT_ENABLE_BLURBEHIND`（GradientColor `0x01000000` 仅启用模糊）+ QML 着色层，实测背景模糊可见；如再启用 acrylic 需复测拖动发滞。
 - **禁止无限循环动画**：液态玻璃高光扫过是激活时单次 1.2 s，Sprint 3 实测循环动画会让设置窗口静置 CPU 从 ≈0.16% 涨到 ≈7%。
+- **QML_SINGLETON 搭配静态 `create()` 的陷阱**：C++ 单例若可默认构造（包括构造函数带默认参数导致可无参调用），QML 引擎会直接默认构造而绕过 `create()`，产生第二个实例，QML 绑定收不到 C++ 服务实例的信号（Sprint 4 在 `AppSettings` 上踩过）。所有由 C++ 持有的 QML 单例（`AppSettings`、`ThemeManager`、`MaterialBackend`、`LanguageManager`、`WindowManager`）构造函数不得带使其可默认构造的默认参数。
 - **QML shader 采不到窗口背后的桌面**：液态玻璃只能是"原生模糊/透明底 + QML 高光/折射质感层"，不要尝试自写背景模糊。
 - **Linux**：无通用原生背景模糊协议；托盘依赖桌面环境（GNOME 需 AppIndicator 扩展）；无合成器时透明类材质退化为纯色。
 - **macOS**：托盘点击默认由系统弹菜单，双击行为需真机验证，菜单里提供"设置…"兜底；`.mm` 文件本机（Windows）无法编译，由 CI 验证。

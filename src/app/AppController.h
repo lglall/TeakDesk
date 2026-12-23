@@ -3,6 +3,7 @@
 #include <QObject>
 
 class AppSettings;
+class LanguageManager;
 class MaterialBackend;
 class QQmlEngine;
 class SingleInstanceGuard;
@@ -23,6 +24,7 @@ private:
     AppSettings *m_settings = nullptr;
     ThemeManager *m_themeManager = nullptr;
     MaterialBackend *m_materialBackend = nullptr;
+    LanguageManager *m_languageManager = nullptr;
     TrayController *m_tray = nullptr;
     WindowManager *m_windowManager = nullptr;
 };

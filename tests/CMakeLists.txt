@@ -31,6 +31,15 @@ teakdesk_add_test(tst_material
     ${CMAKE_SOURCE_DIR}/src/core/MaterialBackend.cpp
 )
 
+teakdesk_add_test(tst_language
+    ${CMAKE_SOURCE_DIR}/src/core/LanguageManager.h
+    ${CMAKE_SOURCE_DIR}/src/core/LanguageManager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/AppSettings.h
+    ${CMAKE_SOURCE_DIR}/src/core/AppSettings.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/Logging.h
+    ${CMAKE_SOURCE_DIR}/src/core/Logging.cpp
+)
+
 if(WIN32)
     target_sources(tst_material PRIVATE
         ${CMAKE_SOURCE_DIR}/src/platform/win/WinMaterialBackend.h

@@ -43,7 +43,7 @@
 | `src/ui/*.qml` | QML | 两个窗口、`Theme.qml` 令牌单例、通用组件 |
 | `tests/` | C++ | Qt Test 单测（见 `docs/TESTING.md`） |
 
-C++ 类型通过 `QML_ELEMENT` / `QML_SINGLETON` 注册进 QML 模块 `TeakDesk`（`qt_add_qml_module`），QML 直接使用 `AppSettings`、`ThemeManager`、`LanguageManager`、`WindowManager` 等单例。
+C++ 类型通过 `QML_ELEMENT` / `QML_SINGLETON` 注册进 QML 模块 `TeakDesk`（`qt_add_qml_module`），QML 直接使用 `AppSettings`、`ThemeManager`、`MaterialBackend`、`LanguageManager`、`WindowManager` 等单例。带静态 `create()` 的单例类**不可默认构造**（见 `AGENTS.md` 已知陷阱），确保 QML 拿到的是 C++ 持有的同一实例。
 
 ## 3. 设置键与取值
 
@@ -74,6 +74,7 @@ main()
       ├─ AppSettings（读取三项设置）
       ├─ ThemeManager（解析有效明暗，监听 colorSchemeChanged）
       ├─ MaterialBackend::instantiate()（按平台创建后端并探测能力）
+      ├─ LanguageManager（按设置安装 QTranslator，绑定 QML 引擎）
       ├─ TrayController（托盘 + 菜单，连接信号）
       ├─ WindowManager：setRequestedMaterial → loadFromModule("TeakDesk", "MainWindow") → applyMaterial
       └─ start()：showMain()
@@ -200,6 +201,6 @@ Windows 本地管道按会话隔离；macOS/Linux 在服务名中附带用户名
 
 ## 11. 模块边界约定
 
-- QML 可直接读写：`AppSettings`（三项设置属性）、`ThemeManager.effectiveTheme`、`MaterialBackend.effectiveMaterial` / `MaterialBackend.degraded`、`WindowManager` 的方法（`openSettings`、`hideMain`、`showMain`、`toggleMain`、`minimizeMain`、`settingsClosed`）、`Theme` 令牌单例；Sprint 4 加入 `LanguageManager` 状态。
+- QML 可直接读写：`AppSettings`（三项设置属性）、`ThemeManager.effectiveTheme`、`MaterialBackend.effectiveMaterial` / `MaterialBackend.degraded`、`LanguageManager.effectiveLanguage`、`WindowManager` 的方法（`openSettings`、`hideMain`、`showMain`、`toggleMain`、`minimizeMain`、`settingsClosed`）、`Theme` 令牌单例。
 - 其余 C++ 类型不对 QML 暴露（`TrayController`、`SingleInstanceGuard`、`AppController` 与各平台后端类仅内部使用）。
 - 新增 QML 可见 C++ 类型必须注册进 `TeakDesk` 模块并在此文档登记。

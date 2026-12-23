@@ -18,6 +18,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     QuickControls2
     Widgets
     Network
+    LinguistTools
     Test
 )
 
@@ -75,6 +76,8 @@ qt_add_qml_module(TeakDesk
         src/core/ThemeManager.cpp
         src/core/MaterialBackend.h
         src/core/MaterialBackend.cpp
+        src/core/LanguageManager.h
+        src/core/LanguageManager.cpp
         ${TEAKDESK_PLATFORM_SOURCES}
     QML_FILES
         src/ui/MainWindow.qml
@@ -85,6 +88,12 @@ qt_add_qml_module(TeakDesk
         src/ui/components/IconButton.qml
         src/ui/components/SegmentedControl.qml
         src/ui/components/SettingRow.qml
+)
+
+qt_add_translations(TeakDesk
+    TS_FILES
+        i18n/teakdesk_zh_CN.ts
+    RESOURCE_PREFIX "/i18n"
 )
 
 qt_add_resources(TeakDesk "teakdesk_assets"

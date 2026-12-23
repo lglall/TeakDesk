@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="zh_CN">
+<context>
+    <name>MainWindow</name>
+    <message>
+        <location filename="../src/ui/MainWindow.qml" line="52"/>
+        <source>Your productivity workspace.</source>
+        <translation>你的效率工作台。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.qml" line="69"/>
+        <source>Feature modules will appear here.</source>
+        <translation>功能模块将在此显示。</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsWindow</name>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="14"/>
+        <location filename="../src/ui/SettingsWindow.qml" line="35"/>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="59"/>
+        <source>Appearance</source>
+        <translation>外观</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="85"/>
+        <source>Theme mode</source>
+        <translation>主题模式</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="89"/>
+        <location filename="../src/ui/SettingsWindow.qml" line="152"/>
+        <source>System</source>
+        <translation>跟随系统</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="90"/>
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="91"/>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="101"/>
+        <source>Material</source>
+        <translation>材质</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="103"/>
+        <source>Background blur is unavailable on this system; a fallback appearance is used.</source>
+        <translation>当前环境不支持系统背景模糊，已降级显示。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="108"/>
+        <source>Solid</source>
+        <translation>纯色</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="109"/>
+        <source>Transparent</source>
+        <translation>透明</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="110"/>
+        <source>Frosted</source>
+        <translation>毛玻璃</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="111"/>
+        <source>Liquid glass</source>
+        <translation>液态玻璃</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/SettingsWindow.qml" line="127"/>
+        <location filename="../src/ui/SettingsWindow.qml" line="148"/>
+        <source>Language</source>
+        <translation>语言</translation>
+    </message>
+</context>
+<context>
+    <name>TrayController</name>
+    <message>
+        <location filename="../src/app/TrayController.cpp" line="73"/>
+        <source>Settings…</source>
+        <translation>设置…</translation>
+    </message>
+    <message>
+        <location filename="../src/app/TrayController.cpp" line="74"/>
+        <source>Quit</source>
+        <translation>退出</translation>
+    </message>
+    <message>
+        <location filename="../src/app/TrayController.cpp" line="79"/>
+        <source>Hide Main Window</source>
+        <translation>隐藏主窗口</translation>
+    </message>
+    <message>
+        <location filename="../src/app/TrayController.cpp" line="79"/>
+        <source>Show Main Window</source>
+        <translation>显示主窗口</translation>
+    </message>
+</context>
+</TS>

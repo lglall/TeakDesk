@@ -17,7 +17,8 @@ class AppSettings : public QObject
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
 
 public:
-    explicit AppSettings(const QString &filePath = defaultFilePath(), QObject *parent = nullptr);
+    // 不可默认构造：确保 QML 单例必须通过 create() 返回 C++ 持有的同一实例
+    explicit AppSettings(const QString &filePath, QObject *parent = nullptr);
     ~AppSettings() override;
 
     static AppSettings *create(QQmlEngine *engine, QJSEngine *jsEngine = nullptr);

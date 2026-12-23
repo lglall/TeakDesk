@@ -79,9 +79,9 @@ TeakDesk/
   - `qt_add_qml_module(TeakDesk URI TeakDesk VERSION 1.0 QML_FILES ... RESOURCES assets/...)`；`Theme.qml` 设置 `QT_QML_SINGLETON_TYPE TRUE`。
   - `qt_add_translations(TeakDesk TS_FILES i18n/teakdesk_zh_CN.ts RESOURCE_PREFIX "/i18n")`（Sprint 4 启用）。
   - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi`，macOS 链 AppKit。
-  - 模块分阶段启用：Sprint 1–3 为 `Core Gui Qml Quick QuickControls2 Widgets Network`；Sprint 4 加 `LinguistTools`（CI 的 `install-qt-action` 同步加 `modules: qttools`）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`（`QtQuick.Controls.Basic` 不导出 `IconImage`）。
+  - 当前模块（Sprint 4）：`Core Gui Qml Quick QuickControls2 Widgets Network LinguistTools Test`（`Test` 仅测试目标使用；CI 的 `install-qt-action` 带 `modules: qttools` 提供 Linguist 工具）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`（`QtQuick.Controls.Basic` 不导出 `IconImage`）。
   - 静态资源用 `qt_add_resources(TeakDesk "teakdesk_assets" PREFIX "/assets" BASE "assets" FILES ...)` 打包，运行时路径 `:/assets/...`（QML 用 `qrc:/assets/...`）。
-  - `enable_testing()` + `add_subdirectory(tests)` 已接入：Sprint 3 含 `tst_appsettings`、`tst_theme`、`tst_material`（测试目标直接编译对应 `.cpp`，Windows 额外链接 `dwmapi`，macOS 链接 AppKit）；Sprint 4 加 `tst_language`。
+  - `enable_testing()` + `add_subdirectory(tests)` 已接入：`tst_appsettings`、`tst_theme`、`tst_material`、`tst_language`（测试目标直接编译对应 `.cpp`；Windows 额外链接 `dwmapi`，macOS 链接 AppKit；`tst_language` 另编入 `Logging`）。
 - 编译选项：Release 默认优化即可；可评估 `-flto`，如影响构建或收益不明显则不加。
 - 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）。
 
