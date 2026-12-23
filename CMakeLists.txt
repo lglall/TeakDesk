@@ -69,6 +69,7 @@ set_target_properties(TeakDesk PROPERTIES
 qt_add_qml_module(TeakDesk
     URI TeakDesk
     VERSION 1.0
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/TeakDesk_qml_module
     SOURCES
         src/app/WindowManager.h
         src/app/WindowManager.cpp

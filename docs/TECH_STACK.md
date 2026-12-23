@@ -79,7 +79,7 @@ TeakDesk/
   - `project(TeakDesk VERSION 0.1.0 LANGUAGES CXX)`，Apple 下追加 `enable_language(OBJCXX)`，`CMAKE_OSX_DEPLOYMENT_TARGET 12.0`。
   - `qt_standard_project_setup(REQUIRES 6.12)`。
   - `qt_add_executable(TeakDesk ...)`，`WIN32_EXECUTABLE TRUE`、`MACOSX_BUNDLE TRUE`，macOS bundle id `com.teakdesk.TeakDesk`。
-  - `qt_add_qml_module(TeakDesk URI TeakDesk VERSION 1.0 QML_FILES ... RESOURCES assets/...)`；`Theme.qml` 设置 `QT_QML_SINGLETON_TYPE TRUE`。
+  - `qt_add_qml_module(TeakDesk URI TeakDesk VERSION 1.0 OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/TeakDesk_qml_module QML_FILES ...)`；`Theme.qml` 设置 `QT_QML_SINGLETON_TYPE TRUE`。`OUTPUT_DIRECTORY` 必须独立于可执行文件名：Linux 输出文件无 `.exe` 后缀，默认模块目录 `build/<preset>/TeakDesk/` 会与可执行文件 `TeakDesk` 冲突（`ld: cannot open output file TeakDesk: Is a directory`）。
   - `qt_add_translations(TeakDesk TS_FILES i18n/teakdesk_zh_CN.ts RESOURCE_PREFIX "/i18n")`（Sprint 4 启用）。
   - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi`，macOS 链 AppKit。
   - 当前模块（Sprint 4）：`Core Gui Qml Quick QuickControls2 Widgets Network LinguistTools Test`（`Test` 仅测试目标使用；Linguist 工具 `lupdate`/`lrelease` 与 `Qt6LinguistTools` 随 Qt 6.12.1 基础包提供，Qt 6.12 仓库没有 `qttools` addon 模块，CI 的 `install-qt-action` 不要传 `modules: qttools`，否则 aqtinstall 直接失败）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`（`QtQuick.Controls.Basic` 不导出 `IconImage`）。
@@ -126,7 +126,7 @@ D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src -ts i18n/teakdesk_zh_CN.ts
 
 - Sprint 1 执行 `git init`，`.gitignore` 至少包含：`build/`、`*.user`、`CMakeLists.txt.user`、`compile_commands.json`、`.cache/`、`.qt/`。
 - CI：`.github/workflows/ci.yml`，matrix `windows-latest` / `macos-latest` / `ubuntu-latest`：
-  1. checkout；用 `jurplel/install-qt-action` 安装 Qt 6.12.1（含所需模块与工具链）；
+  1. checkout；用 `jurplel/install-qt-action` 安装 Qt 6.12.1（`aqtsource` 固定到 `miurahr/aqtinstall` 提交 `4c759852b1108cc801d8e24979136b895b5155d4`：PyPI 3.3.0 不认识 Qt 6.11+ Windows 包布局，会请求不存在的 `.../qt6_6121/qt6_6121/Updates.xml` 而失败）；
   2. Linux 额外安装构建依赖（X11 / xkbcommon / OpenGL 开发包、Ninja）；
   3. CMake configure Release + build；
   4. 运行单测：`ctest --test-dir build/ci --output-on-failure`，环境变量 `QT_QPA_PLATFORM=offscreen`；
