@@ -9,6 +9,7 @@ class TestMaterial : public QObject
 private slots:
     void resolveMatrix();
     void unknownRequestedFallsBackToSolid();
+    void legacyAcrylicMapsToFrosted();
     void legacyMaterialValuesFallBackToSolid();
 };
 
@@ -40,7 +41,7 @@ void TestMaterial::resolveMatrix()
         EM linuxNoComp;
     } rows[] = {
         {"solid", EM::Solid, EM::Solid, EM::Solid, EM::Solid, EM::Solid},
-        {"acrylic", EM::Acrylic, EM::Acrylic, EM::Acrylic, EM::AcrylicDegraded, EM::Solid},
+        {"frosted", EM::Frosted, EM::Frosted, EM::Frosted, EM::FrostedDegraded, EM::Solid},
     };
 
     for (const auto &row : rows) {
@@ -59,11 +60,19 @@ void TestMaterial::unknownRequestedFallsBackToSolid()
     QCOMPARE(asInt(MaterialBackend::resolveMaterial(QStringLiteral("unknown"), mac)), asInt(EM::Solid));
 }
 
+void TestMaterial::legacyAcrylicMapsToFrosted()
+{
+    const MaterialBackend::Capabilities win10{true, true, false};
+    const MaterialBackend::Capabilities linuxComp{false, true, false};
+    QCOMPARE(asInt(MaterialBackend::resolveMaterial(QStringLiteral("acrylic"), win10)), asInt(EM::Frosted));
+    QCOMPARE(asInt(MaterialBackend::resolveMaterial(QStringLiteral("acrylic"), linuxComp)),
+             asInt(EM::FrostedDegraded));
+}
+
 void TestMaterial::legacyMaterialValuesFallBackToSolid()
 {
     const MaterialBackend::Capabilities win10{true, true, false};
     QCOMPARE(asInt(MaterialBackend::resolveMaterial(QStringLiteral("transparent"), win10)), asInt(EM::Solid));
-    QCOMPARE(asInt(MaterialBackend::resolveMaterial(QStringLiteral("frosted"), win10)), asInt(EM::Solid));
     QCOMPARE(asInt(MaterialBackend::resolveMaterial(QStringLiteral("liquidGlass"), win10)), asInt(EM::Solid));
 }
 

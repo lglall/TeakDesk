@@ -4,28 +4,42 @@ Item {
     id: root
 
     property string effect: "none"
+    property bool moving: false
 
+    // 动画未 running 时 Qt 禁止 setPaused(true)，paused 必须同时绑定 running
+    readonly property var hostWindow: Window.window
     readonly property bool animating: effect !== "none"
-                                     && Window.window !== null
-                                     && Window.window.visible
-                                     && Window.window.visibility !== Window.Minimized
-                                     && Window.window.visibility !== Window.Hidden
-                                     && Window.window.active
+                                     && hostWindow !== null
+                                     && hostWindow.visible
+                                     && hostWindow.visibility !== Window.Minimized
+                                     && hostWindow.visibility !== Window.Hidden
+                                     && hostWindow.active
 
     visible: effect !== "none"
     clip: true
 
-    // 确定性伪随机：避免每次重排闪烁，同时无需随机数状态
-    function hash(index, seed) {
-        const value = Math.sin(index * 12.9898 + seed * 78.233) * 43758.5453
-        return value - Math.floor(value)
+    function pauseDuringMove() {
+        moving = true
+        moveSettle.restart()
+    }
+
+    Timer {
+        id: moveSettle
+        interval: 250
+        repeat: false
+        onTriggered: root.moving = false
+    }
+
+    Connections {
+        target: root.hostWindow
+        function onXChanged() { root.pauseDuringMove() }
+        function onYChanged() { root.pauseDuringMove() }
     }
 
     Loader {
         anchors.fill: parent
         active: root.effect !== "none"
         sourceComponent: root.effect === "aurora" ? auroraComponent
-                       : root.effect === "shimmer" ? shimmerComponent
                        : root.effect === "starlight" ? starlightComponent
                        : null
     }
@@ -53,6 +67,7 @@ Item {
 
                 SequentialAnimation {
                     running: root.animating
+                    paused: root.moving && running
                     loops: Animation.Infinite
                     NumberAnimation {
                         target: auroraBeamA
@@ -90,6 +105,7 @@ Item {
 
                 SequentialAnimation {
                     running: root.animating
+                    paused: root.moving && running
                     loops: Animation.Infinite
                     NumberAnimation {
                         target: auroraBeamB
@@ -127,6 +143,7 @@ Item {
 
                 SequentialAnimation {
                     running: root.animating
+                    paused: root.moving && running
                     loops: Animation.Infinite
                     NumberAnimation {
                         target: auroraBeamC
@@ -150,64 +167,6 @@ Item {
     }
 
     Component {
-        id: shimmerComponent
-
-        Item {
-            anchors.fill: parent
-
-            Rectangle {
-                id: sweepA
-                width: Math.max(root.width * 0.16, 120)
-                height: root.height * 1.8
-                x: -width * 2
-                y: -root.height * 0.4
-                rotation: 24
-                opacity: Theme.effectShimmerOpacity
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 0.5; color: Theme.effectShimmerA }
-                    GradientStop { position: 1.0; color: "transparent" }
-                }
-
-                NumberAnimation on x {
-                    running: root.animating
-                    loops: Animation.Infinite
-                    from: -sweepA.width * 2
-                    to: root.width * 1.25
-                    duration: Theme.effectShimmerFast
-                    easing.type: Easing.InOutQuad
-                }
-            }
-
-            Rectangle {
-                id: sweepB
-                width: Math.max(root.width * 0.10, 80)
-                height: root.height * 1.8
-                x: -width * 2
-                y: -root.height * 0.4
-                rotation: 24
-                opacity: Theme.effectShimmerOpacity
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 0.5; color: Theme.effectShimmerB }
-                    GradientStop { position: 1.0; color: "transparent" }
-                }
-
-                NumberAnimation on x {
-                    running: root.animating
-                    loops: Animation.Infinite
-                    from: -sweepB.width * 3
-                    to: root.width * 1.3
-                    duration: Theme.effectShimmerSlow
-                    easing.type: Easing.InOutQuad
-                }
-            }
-        }
-    }
-
-    Component {
         id: starlightComponent
 
         Item {
@@ -219,13 +178,12 @@ Item {
                 delegate: Rectangle {
                     id: star
 
-                    required property int index
-
-                    readonly property real baseX: root.hash(index, 1)
-                    readonly property real baseY: root.hash(index, 2)
-                    readonly property real sizeSeed: root.hash(index, 3)
-                    readonly property real twinkleSeed: root.hash(index, 4)
-                    readonly property real starSize: 2 + Math.floor(sizeSeed * 3)
+                    // 仅创建时随机一次：每次启动/开启特效星图不同，运行期间保持稳定避免闪烁
+                    readonly property real baseX: Math.random()
+                    readonly property real baseY: Math.random()
+                    readonly property real sizeSeed: Math.random()
+                    readonly property real twinkleSeed: Math.random()
+                    readonly property real starSize: 3 + Math.floor(sizeSeed * 3)
                     readonly property real peakOpacity:
                         Theme.effectStarOpacityMin
                         + twinkleSeed * (Theme.effectStarOpacityMax - Theme.effectStarOpacityMin)
@@ -233,6 +191,8 @@ Item {
                         Theme.effectStarTwinkleMin
                         + Math.round(twinkleSeed * (Theme.effectStarTwinkleMax - Theme.effectStarTwinkleMin))
                     readonly property int pauseDuration: Math.round(baseX * 1400)
+                    readonly property bool hasGlint: starSize >= 5
+                    readonly property real glintLength: starSize * 3
 
                     x: baseX * root.width - starSize / 2
                     y: baseY * root.height - starSize / 2
@@ -242,8 +202,41 @@ Item {
                     color: Theme.effectStar
                     opacity: Theme.effectStarOpacityMin
 
+                    // 5px 大星点带 4 向星芒：作为子项随星点透明度同步呼吸，无需额外动画对象
+                    Rectangle {
+                        visible: star.hasGlint
+                        x: (star.width - star.glintLength) / 2
+                        y: star.height / 2 - height / 2
+                        width: star.glintLength
+                        height: 1
+                        radius: height / 2
+                        opacity: 0.85
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: "transparent" }
+                            GradientStop { position: 0.5; color: Theme.effectStar }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                    }
+                    Rectangle {
+                        visible: star.hasGlint
+                        x: star.width / 2 - width / 2
+                        y: (star.height - star.glintLength) / 2
+                        width: 1
+                        height: star.glintLength
+                        radius: width / 2
+                        opacity: 0.85
+                        gradient: Gradient {
+                            orientation: Gradient.Vertical
+                            GradientStop { position: 0.0; color: "transparent" }
+                            GradientStop { position: 0.5; color: Theme.effectStar }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                    }
+
                     SequentialAnimation {
                         running: root.animating
+                        paused: root.moving && running
                         loops: Animation.Infinite
 
                         PauseAnimation {
@@ -267,6 +260,127 @@ Item {
                         }
                     }
                 }
+            }
+
+            // 偶发流星：单颗串行（不并现），每颗随机大小/起点/角度/间隔；参数只在两次飞行之间（动画停止时）重掷
+            Rectangle {
+                id: meteor
+
+                property bool isBig: true
+                property real startX: 0
+                property real startY: 0
+                property real angleDeg: -16
+                property real trailLength: 90
+                property real peakOpacity: 0
+                property int flyDuration: 1600
+                property int idleDuration: 7000
+                readonly property real slope: -Math.tan(angleDeg * Math.PI / 180)
+                readonly property real travel: root.width * 0.9 + trailLength
+
+                function reroll() {
+                    const big = Math.random() > 0.5
+                    const lenSeed = Math.random()
+                    const pathSeed = Math.random()
+                    const angleSeed = Math.random()
+                    isBig = big
+                    trailLength = big ? 130 + Math.round(lenSeed * 30) : 70 + Math.round(lenSeed * 30)
+                    angleDeg = -(16 + angleSeed * 14)
+                    flyDuration = big ? 1900 + Math.round(pathSeed * 500) : 1400 + Math.round(pathSeed * 400)
+                    peakOpacity = big ? Theme.effectMeteorOpacity : Theme.effectMeteorOpacity * 0.65
+                    startX = root.width * (0.55 + pathSeed * 0.55)
+                    startY = root.height * (0.06 + lenSeed * 0.22)
+                    idleDuration = 6000 + Math.round(Math.random() * 9000)
+                    x = startX
+                    y = startY
+                    opacity = 0
+                }
+
+                function syncRunning() {
+                    if (root.animating) {
+                        if (!passAnim.running) {
+                            reroll()
+                            passAnim.restart()
+                        }
+                    } else if (passAnim.running) {
+                        passAnim.stop()
+                    }
+                }
+
+                function kick() {
+                    if (root.animating && !passAnim.running)
+                        passAnim.restart()
+                }
+
+                width: trailLength
+                height: isBig ? 2.5 : 2
+                radius: height / 2
+                rotation: angleDeg
+                opacity: 0
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Theme.effectMeteor }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+
+                SequentialAnimation {
+                    id: passAnim
+                    loops: 1
+                    paused: root.moving && running
+
+                    onFinished: {
+                        if (root.animating) {
+                            meteor.reroll()
+                            Qt.callLater(meteor.kick)
+                        }
+                    }
+
+                    PauseAnimation {
+                        duration: meteor.idleDuration
+                    }
+                    ParallelAnimation {
+                        NumberAnimation {
+                            target: meteor
+                            property: "x"
+                            from: meteor.startX
+                            to: meteor.startX - meteor.travel
+                            duration: meteor.flyDuration
+                            easing.type: Easing.Linear
+                        }
+                        NumberAnimation {
+                            target: meteor
+                            property: "y"
+                            from: meteor.startY
+                            to: meteor.startY + meteor.travel * meteor.slope
+                            duration: meteor.flyDuration
+                            easing.type: Easing.Linear
+                        }
+                        SequentialAnimation {
+                            NumberAnimation {
+                                target: meteor
+                                property: "opacity"
+                                from: 0
+                                to: meteor.peakOpacity
+                                duration: meteor.flyDuration * 0.25
+                                easing.type: Easing.OutQuad
+                            }
+                            NumberAnimation {
+                                target: meteor
+                                property: "opacity"
+                                from: meteor.peakOpacity
+                                to: 0
+                                duration: meteor.flyDuration * 0.75
+                                easing.type: Easing.InQuad
+                            }
+                        }
+                    }
+                }
+
+                Connections {
+                    target: root
+                    function onAnimatingChanged() { meteor.syncRunning() }
+                }
+
+                Component.onCompleted: meteor.syncRunning()
             }
         }
     }

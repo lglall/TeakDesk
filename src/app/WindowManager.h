@@ -35,6 +35,8 @@ public:
     Q_INVOKABLE void minimizeMain();
     Q_INVOKABLE void openSettings();
     Q_INVOKABLE void settingsClosed(QObject *window);
+    Q_INVOKABLE void openPluginMarket();
+    Q_INVOKABLE void pluginMarketClosed(QObject *window);
     Q_INVOKABLE void chooseBackgroundImage();
 
 signals:
@@ -42,6 +44,8 @@ signals:
 
 private:
     QWindow *createWindow(const QString &qmlType);
+    void showAuxiliaryWindow(QPointer<QWindow> &target, const QString &qmlType);
+    void closeAuxiliaryWindow(QObject *window, QPointer<QWindow> &target);
     void applyMaterial();
     void applyTheme();
     void finishPendingMaterial();
@@ -53,6 +57,7 @@ private:
     MaterialBackend *m_materialBackend = nullptr;
     QPointer<QWindow> m_mainWindow;
     QPointer<QWindow> m_settingsWindow;
+    QPointer<QWindow> m_pluginMarketWindow;
     QTimer m_materialSettleTimer;
     QString m_pendingMaterial;
     bool m_pendingCommitDisplay = false;

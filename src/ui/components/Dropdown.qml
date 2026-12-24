@@ -1,11 +1,12 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 Item {
     id: root
 
     property var options: []
     property string currentValue: ""
+    property bool opened: false
+    property Item popupItem: null
     signal activated(string value)
 
     readonly property int currentIndex: {
@@ -21,21 +22,57 @@ Item {
     implicitHeight: 32
     activeFocusOnTab: true
 
+    function openPopup() {
+        const win = Window.window
+        if (opened || !win)
+            return
+        opened = true
+        const layer = popupComponent.createObject(win.contentItem, { "dropdown": root })
+        if (!layer) {
+            opened = false
+            return
+        }
+        popupItem = layer
+        layer.activate()
+    }
+
+    function closePopup(restoreFocus) {
+        if (!opened && !popupItem)
+            return
+        opened = false
+        if (popupItem) {
+            popupItem.visible = false
+            popupItem.destroy()
+            popupItem = null
+        }
+        if (restoreFocus)
+            root.forceActiveFocus()
+    }
+
     function toggle() {
-        if (popup.opened)
-            popup.close()
+        if (opened)
+            closePopup(true)
         else
-            popup.open()
+            openPopup()
     }
 
     function selectIndex(index) {
         if (index < 0 || index >= options.length)
             return
-        popup.close()
-        root.forceActiveFocus()
         const value = options[index].value
+        closePopup(true)
         if (value !== currentValue)
             activated(value)
+    }
+
+    onVisibleChanged: {
+        if (!visible)
+            closePopup(false)
+    }
+
+    Component.onDestruction: {
+        if (popupItem)
+            closePopup(false)
     }
 
     Keys.onSpacePressed: root.toggle()
@@ -45,7 +82,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: Theme.radiusMd
-        color: mouseArea.containsMouse || popup.opened ? Theme.bgSurfaceHover : Theme.bgSurfaceActive
+        color: mouseArea.containsMouse || root.opened ? Theme.bgSurfaceHover : Theme.bgSurfaceActive
         border.width: root.activeFocus ? 2 : 1
         border.color: root.activeFocus ? Theme.focusRing : Theme.borderSubtle
 
@@ -101,72 +138,107 @@ Item {
         }
     }
 
-    Popup {
-        id: popup
-        y: root.height + Theme.space1
-        width: root.width
-        padding: Theme.space1
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        focus: true
+    Component {
+        id: popupComponent
 
-        onOpened: {
-            list.currentIndex = root.currentIndex
-            list.forceActiveFocus()
-        }
+        Item {
+            id: popupLayer
 
-        background: Rectangle {
-            color: Theme.bgSurface
-            radius: Theme.radiusMd
-            border.color: Theme.borderSubtle
-            border.width: 1
-        }
+            property Item dropdown: null
 
-        contentItem: ListView {
-            id: list
-            implicitHeight: Math.min(contentHeight, 220)
-            clip: true
-            model: root.options
-            spacing: 0
+            width: parent ? parent.width : 0
+            height: parent ? parent.height : 0
+            z: 1000
 
-            Keys.onUpPressed: currentIndex = Math.max(0, currentIndex - 1)
-            Keys.onDownPressed: currentIndex = Math.min(count - 1, currentIndex + 1)
-            Keys.onReturnPressed: root.selectIndex(list.currentIndex)
-            Keys.onEnterPressed: root.selectIndex(list.currentIndex)
+            function activate() {
+                if (!dropdown)
+                    return
+                const point = dropdown.mapToItem(popupLayer, 0, dropdown.height + Theme.space1)
+                panel.x = point.x
+                panel.y = point.y
+                list.currentIndex = dropdown.currentIndex
+                list.forceActiveFocus()
+            }
 
-            delegate: Rectangle {
-                id: row
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                onPressed: popupLayer.dropdown.closePopup(false)
+            }
 
-                required property var modelData
-                required property int index
-                readonly property bool selected: modelData.value === root.currentValue
+            Rectangle {
+                id: panel
 
-                width: list.width
-                height: 32
-                radius: Theme.radiusSm
-                color: selected ? Theme.bgSurfaceActive
-                     : rowMouse.containsMouse ? Theme.bgSurfaceHover
-                     : "transparent"
-
-                Text {
-                    anchors.left: parent.left
-                    anchors.leftMargin: Theme.space3
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.space3
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.text
-                    elide: Text.ElideRight
-                    color: row.selected ? Theme.textPrimary : Theme.textSecondary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontBody
-                    font.weight: row.selected ? Theme.fontWeightSemiBold : Theme.fontWeightRegular
-                }
+                x: 0
+                y: 0
+                width: popupLayer.dropdown ? popupLayer.dropdown.width : 0
+                height: list.height + Theme.space1 * 2
+                color: Theme.bgSurface
+                radius: Theme.radiusMd
+                border.color: Theme.borderSubtle
+                border.width: 1
 
                 MouseArea {
-                    id: rowMouse
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.selectIndex(row.index)
+                    acceptedButtons: Qt.AllButtons
+                    onClicked: {}
+                    onPressed: {}
+                }
+
+                ListView {
+                    id: list
+
+                    x: Theme.space1
+                    y: Theme.space1
+                    width: parent.width - Theme.space1 * 2
+                    height: Math.min(contentHeight, 220)
+                    clip: true
+                    model: popupLayer.dropdown ? popupLayer.dropdown.options : []
+                    spacing: 0
+
+                    Keys.onUpPressed: currentIndex = Math.max(0, currentIndex - 1)
+                    Keys.onDownPressed: currentIndex = Math.min(count - 1, currentIndex + 1)
+                    Keys.onReturnPressed: popupLayer.dropdown.selectIndex(list.currentIndex)
+                    Keys.onEnterPressed: popupLayer.dropdown.selectIndex(list.currentIndex)
+                    Keys.onEscapePressed: popupLayer.dropdown.closePopup(true)
+
+                    delegate: Rectangle {
+                        id: row
+
+                        required property var modelData
+                        required property int index
+                        readonly property bool selected:
+                            modelData.value === popupLayer.dropdown.currentValue
+
+                        width: list.width
+                        height: 32
+                        radius: Theme.radiusSm
+                        color: selected ? Theme.bgSurfaceActive
+                             : rowMouse.containsMouse ? Theme.bgSurfaceHover
+                             : "transparent"
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: Theme.space3
+                            anchors.right: parent.right
+                            anchors.rightMargin: Theme.space3
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.modelData.text
+                            elide: Text.ElideRight
+                            color: row.selected ? Theme.textPrimary : Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontBody
+                            font.weight: row.selected ? Theme.fontWeightSemiBold : Theme.fontWeightRegular
+                        }
+
+                        MouseArea {
+                            id: rowMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: popupLayer.dropdown.selectIndex(row.index)
+                        }
+                    }
                 }
             }
         }

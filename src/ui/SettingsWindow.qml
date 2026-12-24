@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-Window {
+BaseWindow {
     id: window
 
     width: 640
@@ -10,40 +10,23 @@ Window {
     minimumHeight: 460
     maximumWidth: 640
     maximumHeight: 460
-    visible: true
     title: qsTr("Settings")
-    flags: Qt.Window | Qt.FramelessWindowHint
-    color: "transparent"
+    resizable: false
 
     property string currentSection: "general"
 
-    onClosing: function(close) {
+    onTitleBarCloseRequested: window.close()
+    onWindowClosing: function(close) {
         close.accepted = true
         WindowManager.settingsClosed(window)
-    }
-
-    GlassSurface {
-        anchors.fill: parent
-    }
-
-    AppTitleBar {
-        id: titleBar
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: 40
-        title: qsTr("Settings")
-        showMinimizeButton: false
-        windowRef: window
-        z: 5
-        onCloseClicked: window.close()
     }
 
     RowLayout {
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: titleBar.bottom
+        anchors.top: parent.top
         anchors.bottom: parent.bottom
+        anchors.topMargin: window.titleBarHeight
         spacing: 0
 
         // 左侧导航
@@ -104,12 +87,6 @@ Window {
             AppearanceSettingsPage {
             }
         }
-    }
-
-    EffectLayer {
-        anchors.fill: parent
-        effect: AppSettings.effect
-        z: 4
     }
 
     Shortcut {

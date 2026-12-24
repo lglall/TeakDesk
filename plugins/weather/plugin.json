@@ -1,0 +1,13 @@
+{
+  "id": "weather",
+  "name": "Weather",
+  "description": "Placeholder for a weather widget.",
+  "translationContext": "WeatherPlugin",
+  "width": 220,
+  "height": 144,
+  "resizable": true,
+  "minWidth": 180,
+  "minHeight": 120,
+  "maxWidth": 0,
+  "maxHeight": 0
+}

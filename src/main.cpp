@@ -1,7 +1,6 @@
 #include <QApplication>
 #include <QIcon>
 #include <QQmlEngine>
-#include <QQuickStyle>
 
 #include "app/AppController.h"
 #include "app/SingleInstanceGuard.h"
@@ -14,7 +13,6 @@ int main(int argc, char *argv[])
 
     QApplication app(argc, argv);
     QApplication::setQuitOnLastWindowClosed(false);
-    QQuickStyle::setStyle(QStringLiteral("Basic"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/assets/icons/app_64.png")));
 
     SingleInstanceGuard guard;

@@ -10,8 +10,8 @@ Item {
     readonly property string materialKey: MaterialBackend.effectiveMaterial
     readonly property bool hasImage: backgroundImage.toString() !== ""
 
-    readonly property real fillAlpha: materialKey === "acrylic" ? Theme.alphaAcrylic
-                                    : materialKey === "acrylicDegraded" ? Theme.alphaAcrylicDegraded
+    readonly property real fillAlpha: materialKey === "frosted" ? Theme.alphaFrosted
+                                    : materialKey === "frostedDegraded" ? Theme.alphaFrostedDegraded
                                     : 1.0
     readonly property real tintAlpha: hasImage ? fillAlpha * Theme.alphaImageTint : fillAlpha
 
@@ -27,7 +27,7 @@ Item {
         cache: false
     }
 
-    // 材质着色层（纯色 / 亚克力叠在原生模糊之上 / 降级）
+    // 材质着色层（纯色 / 毛玻璃叠在原生模糊之上 / 降级）
     Rectangle {
         anchors.fill: parent
         color: Qt.rgba(Theme.bgWindow.r, Theme.bgWindow.g, Theme.bgWindow.b, root.tintAlpha)

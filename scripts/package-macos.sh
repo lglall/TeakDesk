@@ -11,6 +11,15 @@ if [ ! -d "$app" ]; then
     exit 1
 fi
 
+plugins="$build_dir/plugins"
+if [ ! -d "$plugins" ]; then
+    echo "Release plugins not found: $plugins" >&2
+    exit 1
+fi
+mkdir -p "$app/Contents/PlugIns"
+rm -rf "$app/Contents/PlugIns/plugins"
+cp -R "$plugins" "$app/Contents/PlugIns/plugins"
+
 QT_BIN="${QT_ROOT_DIR:+$QT_ROOT_DIR/bin/}"
 dist="$root/dist"
 mkdir -p "$dist"

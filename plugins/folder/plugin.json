@@ -1,0 +1,13 @@
+{
+  "id": "folder",
+  "name": "Folder",
+  "description": "Placeholder for a folder shortcut.",
+  "translationContext": "FolderPlugin",
+  "width": 96,
+  "height": 96,
+  "resizable": false,
+  "minWidth": 96,
+  "minHeight": 96,
+  "maxWidth": 0,
+  "maxHeight": 0
+}

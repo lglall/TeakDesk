@@ -20,8 +20,8 @@ class MaterialBackend : public QObject
 public:
     enum class EffectiveMaterial {
         Solid,
-        Acrylic,
-        AcrylicDegraded,
+        Frosted,
+        FrostedDegraded,
     };
     Q_ENUM(EffectiveMaterial)
 

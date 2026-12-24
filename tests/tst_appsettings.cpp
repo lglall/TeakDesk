@@ -14,6 +14,7 @@ private slots:
     void defaultsWhenMissing();
     void setGetAndSignals();
     void invalidFileValuesFallBackToDefaults();
+    void legacyAcrylicFileValueMapsToFrosted();
     void invalidSetterInputFallsBackToDefault();
     void backgroundImageAcceptsUrlAndPath();
     void persistsAcrossInstances();
@@ -48,14 +49,14 @@ void TestAppSettings::setGetAndSignals()
     QSignalSpy autoStartSpy(&settings, &AppSettings::autoStartChanged);
 
     settings.setThemeMode(QStringLiteral("dark"));
-    settings.setMaterial(QStringLiteral("acrylic"));
+    settings.setMaterial(QStringLiteral("frosted"));
     settings.setEffect(QStringLiteral("aurora"));
     settings.setLanguage(QStringLiteral("zh_CN"));
     settings.setBackgroundImage(imagePath);
     settings.setAutoStart(true);
 
     QCOMPARE(settings.themeMode(), QStringLiteral("dark"));
-    QCOMPARE(settings.material(), QStringLiteral("acrylic"));
+    QCOMPARE(settings.material(), QStringLiteral("frosted"));
     QCOMPARE(settings.effect(), QStringLiteral("aurora"));
     QCOMPARE(settings.language(), QStringLiteral("zh_CN"));
     QCOMPARE(settings.backgroundImage(), imagePath);
@@ -69,7 +70,7 @@ void TestAppSettings::setGetAndSignals()
     QCOMPARE(autoStartSpy.count(), 1);
 
     settings.setThemeMode(QStringLiteral("dark"));
-    settings.setMaterial(QStringLiteral("acrylic"));
+    settings.setMaterial(QStringLiteral("frosted"));
     settings.setEffect(QStringLiteral("aurora"));
     settings.setBackgroundImage(imagePath);
     settings.setAutoStart(true);
@@ -98,6 +99,19 @@ void TestAppSettings::invalidFileValuesFallBackToDefaults()
     QCOMPARE(settings.autoStart(), false);
 }
 
+void TestAppSettings::legacyAcrylicFileValueMapsToFrosted()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("settings.ini"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("[appearance]\nmaterial=acrylic\n");
+    file.close();
+
+    AppSettings settings(path);
+    QCOMPARE(settings.material(), QStringLiteral("frosted"));
+}
+
 void TestAppSettings::invalidSetterInputFallsBackToDefault()
 {
     QTemporaryDir dir;
@@ -107,10 +121,11 @@ void TestAppSettings::invalidSetterInputFallsBackToDefault()
     settings.setThemeMode(QStringLiteral("system"));
     QCOMPARE(settings.themeMode(), QStringLiteral("light"));
 
-    settings.setMaterial(QStringLiteral("acrylic"));
-    settings.setMaterial(QStringLiteral("transparent"));
-    QCOMPARE(settings.material(), QStringLiteral("solid"));
     settings.setMaterial(QStringLiteral("frosted"));
+    QCOMPARE(settings.material(), QStringLiteral("frosted"));
+    settings.setMaterial(QStringLiteral("acrylic"));
+    QCOMPARE(settings.material(), QStringLiteral("frosted"));
+    settings.setMaterial(QStringLiteral("transparent"));
     QCOMPARE(settings.material(), QStringLiteral("solid"));
     settings.setMaterial(QStringLiteral("liquidGlass"));
     QCOMPARE(settings.material(), QStringLiteral("solid"));
@@ -119,6 +134,8 @@ void TestAppSettings::invalidSetterInputFallsBackToDefault()
 
     settings.setEffect(QStringLiteral("starlight"));
     QCOMPARE(settings.effect(), QStringLiteral("starlight"));
+    settings.setEffect(QStringLiteral("shimmer"));
+    QCOMPARE(settings.effect(), QStringLiteral("none"));
     settings.setEffect(QStringLiteral("disco"));
     QCOMPARE(settings.effect(), QStringLiteral("none"));
     settings.setEffect(QStringLiteral("aurora"));
@@ -153,16 +170,16 @@ void TestAppSettings::persistsAcrossInstances()
     {
         AppSettings writer(path);
         writer.setThemeMode(QStringLiteral("dark"));
-        writer.setMaterial(QStringLiteral("acrylic"));
-        writer.setEffect(QStringLiteral("shimmer"));
+        writer.setMaterial(QStringLiteral("frosted"));
+        writer.setEffect(QStringLiteral("starlight"));
         writer.setLanguage(QStringLiteral("en"));
         writer.setBackgroundImage(imagePath);
         writer.setAutoStart(true);
     }
     AppSettings reader(path);
     QCOMPARE(reader.themeMode(), QStringLiteral("dark"));
-    QCOMPARE(reader.material(), QStringLiteral("acrylic"));
-    QCOMPARE(reader.effect(), QStringLiteral("shimmer"));
+    QCOMPARE(reader.material(), QStringLiteral("frosted"));
+    QCOMPARE(reader.effect(), QStringLiteral("starlight"));
     QCOMPARE(reader.language(), QStringLiteral("en"));
     QCOMPARE(reader.backgroundImage(), imagePath);
     QCOMPARE(reader.autoStart(), true);

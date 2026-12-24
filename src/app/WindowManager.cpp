@@ -10,6 +10,7 @@
 #include <QJSEngine>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickWindow>
 #include <QStandardPaths>
 
 WindowManager *WindowManager::s_instance = nullptr;
@@ -17,7 +18,7 @@ WindowManager *WindowManager::s_instance = nullptr;
 namespace {
 using EffectiveMaterial = MaterialBackend::EffectiveMaterial;
 
-// 两阶段切换材质时的合成器稳定时间：避免 QML 着色 alpha 与原生亚克力开关同时变化造成闪烁
+// 两阶段切换材质时的合成器稳定时间：避免 QML 着色 alpha 与原生毛玻璃开关同时变化造成闪烁
 constexpr int kMaterialSettleMs = 60;
 } // namespace
 
@@ -56,6 +57,7 @@ WindowManager::WindowManager(QQmlEngine *engine, AppSettings *settings, ThemeMan
 
 WindowManager::~WindowManager()
 {
+    delete m_pluginMarketWindow;
     delete m_settingsWindow;
     delete m_mainWindow;
     s_instance = nullptr;
@@ -100,29 +102,22 @@ void WindowManager::minimizeMain()
 
 void WindowManager::openSettings()
 {
-    if (!m_settingsWindow) {
-        m_settingsWindow = createWindow(QStringLiteral("SettingsWindow"));
-        if (!m_settingsWindow)
-            return;
-        m_materialBackend->applyToWindow(m_settingsWindow, m_themeManager->effectiveTheme(),
-                                         m_materialBackend->effectiveMaterial());
-    }
-    m_settingsWindow->show();
-    m_settingsWindow->raise();
-    m_settingsWindow->requestActivate();
+    showAuxiliaryWindow(m_settingsWindow, QStringLiteral("SettingsWindow"));
 }
 
 void WindowManager::settingsClosed(QObject *window)
 {
-    if (!window || window != m_settingsWindow)
-        return;
-    m_materialBackend->detachWindow(qobject_cast<QWindow *>(window));
-    m_settingsWindow = nullptr;
-    connect(window, &QObject::destroyed, this, [this]() {
-        m_engine->trimComponentCache();
-        m_engine->collectGarbage();
-    });
-    window->deleteLater();
+    closeAuxiliaryWindow(window, m_settingsWindow);
+}
+
+void WindowManager::openPluginMarket()
+{
+    showAuxiliaryWindow(m_pluginMarketWindow, QStringLiteral("PluginMarketWindow"));
+}
+
+void WindowManager::pluginMarketClosed(QObject *window)
+{
+    closeAuxiliaryWindow(window, m_pluginMarketWindow);
 }
 
 void WindowManager::chooseBackgroundImage()
@@ -146,6 +141,8 @@ void WindowManager::applyNativeToWindows(MaterialBackend::EffectiveMaterial mate
         m_materialBackend->applyToWindow(m_mainWindow, theme, material);
     if (m_settingsWindow)
         m_materialBackend->applyToWindow(m_settingsWindow, theme, material);
+    if (m_pluginMarketWindow)
+        m_materialBackend->applyToWindow(m_pluginMarketWindow, theme, material);
 }
 
 void WindowManager::applyMaterial()
@@ -166,11 +163,11 @@ void WindowManager::applyMaterial()
         return;
     }
 
-    const bool currentNative = current == EffectiveMaterial::Acrylic;
-    const bool targetNative = target == EffectiveMaterial::Acrylic;
+    const bool currentNative = current == EffectiveMaterial::Frosted;
+    const bool targetNative = target == EffectiveMaterial::Frosted;
 
     if (targetNative && !currentNative) {
-        // 纯色 → 亚克力：先开启原生亚克力，QML 保持不透明覆盖，稳定后再切换 QML 着色 alpha
+        // 纯色 → 毛玻璃：先开启原生模糊，QML 保持不透明覆盖，稳定后再切换 QML 着色 alpha
         applyNativeToWindows(target, theme);
         m_pendingMaterial = requested;
         m_pendingCommitDisplay = true;
@@ -179,7 +176,7 @@ void WindowManager::applyMaterial()
     }
 
     if (!targetNative && currentNative) {
-        // 亚克力 → 纯色：先让 QML 恢复不透明覆盖，稳定后再关闭原生亚克力
+        // 毛玻璃 → 纯色：先让 QML 恢复不透明覆盖，稳定后再关闭原生模糊
         m_materialBackend->setRequestedMaterial(requested);
         m_pendingMaterial = requested;
         m_pendingCommitDisplay = false;
@@ -218,6 +215,33 @@ void WindowManager::finishPendingMaterial()
     }
 }
 
+void WindowManager::showAuxiliaryWindow(QPointer<QWindow> &target, const QString &qmlType)
+{
+    if (!target) {
+        target = createWindow(qmlType);
+        if (!target)
+            return;
+        m_materialBackend->applyToWindow(target, m_themeManager->effectiveTheme(),
+                                         m_materialBackend->effectiveMaterial());
+    }
+    target->show();
+    target->raise();
+    target->requestActivate();
+}
+
+void WindowManager::closeAuxiliaryWindow(QObject *window, QPointer<QWindow> &target)
+{
+    if (!window || window != target.data())
+        return;
+    m_materialBackend->detachWindow(qobject_cast<QWindow *>(window));
+    target = nullptr;
+    connect(window, &QObject::destroyed, this, [this]() {
+        m_engine->trimComponentCache();
+        m_engine->collectGarbage();
+    });
+    window->deleteLater();
+}
+
 QWindow *WindowManager::createWindow(const QString &qmlType)
 {
     QQmlComponent component(m_engine);
@@ -232,6 +256,9 @@ QWindow *WindowManager::createWindow(const QString &qmlType)
     if (!window) {
         qCWarning(lcApp) << "Root object is not a Window:" << qmlType;
         delete object;
+    } else if (auto *quickWindow = qobject_cast<QQuickWindow *>(window)) {
+        quickWindow->setPersistentGraphics(false);
+        quickWindow->setPersistentSceneGraph(false);
     }
     return window;
 }

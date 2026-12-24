@@ -55,13 +55,13 @@ ColumnLayout {
                 Layout.minimumHeight: 44
                 title: qsTr("Material")
                 description: MaterialBackend.degraded
-                    ? qsTr("Acrylic is unavailable on this system; a fallback appearance is used.")
+                    ? qsTr("Frosted glass is unavailable on this system; a fallback appearance is used.")
                     : ""
 
                 SegmentedControl {
                     options: [
                         { text: qsTr("Solid"), value: "solid" },
-                        { text: qsTr("Acrylic"), value: "acrylic" }
+                        { text: qsTr("Frosted"), value: "frosted" }
                     ]
                     currentValue: AppSettings.material
                     onActivated: function(value) { AppSettings.material = value }
@@ -71,7 +71,7 @@ ColumnLayout {
             SettingRow {
                 Layout.fillWidth: true
                 Layout.minimumHeight: 44
-                title: qsTr("Color mode")
+                title: qsTr("Color")
 
                 SegmentedControl {
                     options: [
@@ -92,8 +92,7 @@ ColumnLayout {
                     options: [
                         { text: qsTr("No effects"), value: "none" },
                         { text: qsTr("Aurora"), value: "aurora" },
-                        { text: qsTr("Shimmer"), value: "shimmer" },
-                        { text: qsTr("Starlight"), value: "starlight" }
+                        { text: qsTr("Starry sky"), value: "starlight" }
                     ]
                     currentValue: AppSettings.effect
                     onActivated: function(value) { AppSettings.effect = value }

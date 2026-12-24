@@ -17,7 +17,6 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     Gui
     Qml
     Quick
-    QuickControls2
     Widgets
     Network
     LinguistTools
@@ -81,6 +80,16 @@ qt_add_qml_module(TeakDesk
         src/core/AutoStart.h
         src/core/AutoStartManager.h
         src/core/AutoStartManager.cpp
+        src/core/DesktopLayout.h
+        src/core/DesktopLayout.cpp
+        src/core/DesktopPlacement.h
+        src/core/DesktopPlacement.cpp
+        src/core/DesktopResize.h
+        src/core/DesktopResize.cpp
+        src/core/DesktopSnap.h
+        src/core/DesktopSnap.cpp
+        src/core/PluginRegistry.h
+        src/core/PluginRegistry.cpp
         src/core/ThemeManager.h
         src/core/ThemeManager.cpp
         src/core/MaterialBackend.h
@@ -90,15 +99,23 @@ qt_add_qml_module(TeakDesk
         ${TEAKDESK_PLATFORM_SOURCES}
     QML_FILES
         src/ui/MainWindow.qml
+        src/ui/PluginMarketWindow.qml
         src/ui/SettingsWindow.qml
         src/ui/Theme.qml
         src/ui/components/AppTitleBar.qml
         src/ui/components/AppearanceSettingsPage.qml
+        src/ui/components/BaseWindow.qml
+        src/ui/components/DesktopContainer.qml
+        src/ui/components/DesktopItem.qml
+        src/ui/components/DesktopResizeHandle.qml
+        src/ui/components/DesktopSurface.qml
         src/ui/components/Dropdown.qml
         src/ui/components/EffectLayer.qml
         src/ui/components/GeneralSettingsPage.qml
         src/ui/components/GlassSurface.qml
         src/ui/components/IconButton.qml
+        src/ui/components/PluginPlaceholder.qml
+        src/ui/components/PluginTitleBar.qml
         src/ui/components/SegmentedControl.qml
         src/ui/components/SettingRow.qml
         src/ui/components/SidebarItem.qml
@@ -137,7 +154,6 @@ target_link_libraries(TeakDesk PRIVATE
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick
-    Qt6::QuickControls2
     Qt6::Widgets
     Qt6::Network
 )
@@ -149,6 +165,12 @@ elseif(APPLE)
     find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
     target_link_libraries(TeakDesk PRIVATE ${APPKIT_FRAMEWORK})
 endif()
+
+set(TEAKDESK_ROOT_DIR "${CMAKE_SOURCE_DIR}")
+set(TEAKDESK_PLUGIN_OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins")
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+include(TeakDeskPlugin)
+add_subdirectory(plugins)
 
 enable_testing()
 add_subdirectory(tests)

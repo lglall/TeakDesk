@@ -6,6 +6,7 @@
 - 缩进统一 4 空格；行宽建议 ≤ 120 字符。
 - 注释只写"为什么"，且保持简短；不写变更日志式注释（"added for Sprint 3"）。
 - 代码标识符用英文；文档、提交信息（描述部分）用中文。
+- **复用优先**：动手前先检索现有组件、基类、纯函数、`Theme` 令牌与 C++ 服务，能复用就不新建；同类窗口壳、标题栏、材质/背景/特效层、设置行等公共结构必须抽成共享 QML 基类或组件（如 `BaseWindow.qml`），调用方只声明差异（属性、信号、参数）；同一逻辑、映射、样式或布局不得在多个文件复制粘贴，重复出现时先抽取再实现。复用不等于过度抽象：只在存在真实公共部分时抽离，不为假设的未来需求预建抽象。
 
 ## 2. C++20 规范
 
@@ -19,7 +20,7 @@
 | 函数 / 局部变量 / 参数 | camelCase | `resolveMaterial()`、`effectiveTheme` |
 | 成员变量 | `m_` + camelCase | `m_mainWindow` |
 | 静态常量 | `k` + PascalCase | `kDefaultWidth` |
-| 枚举值 | PascalCase，`enum class` | `Material::Acrylic` |
+| 枚举值 | PascalCase，`enum class` | `EffectiveMaterial::Frosted` |
 | 信号 | 属性变化 `<prop>Changed`；动作请求 `xxxRequested` | `mainVisibleChanged`、`settingsRequested` |
 | 槽 | 动词短语；私有槽 `on` + 信号名（连接处 lambda 优先） | |
 
@@ -51,6 +52,15 @@
 - 引入架构与技术栈文档之外的 Qt 模块或第三方库。
 - 轮询定时器（包括"状态检查"类 `QTimer`、`QTRY_*` 之外的循环等待）。
 - 魔法数字/硬编码文案：重复出现的值必须成为命名常量或令牌。
+- 复制粘贴已有实现：同类逻辑、平台判断、状态解析、布局片段应复用现有纯函数/组件或抽取共享助手。
+
+### 2.6 插件规范
+
+- 每个插件独立位于 `plugins/<id>/`（`<id>` 与 `plugin.json` 的 `id` 一致），用 `cmake/TeakDeskPlugin.cmake` 的 `teakdesk_add_plugin()` 构建；插件类继承 `QObject` 与 `TeakDeskPlugin`，使用 `Q_PLUGIN_METADATA`/`Q_INTERFACES` 导出，`pluginId()` 必须与清单一致。
+- 插件只链接 `Qt6::Core`（QML 由宿主引擎加载）；禁止直接包含 `src/app`、`src/platform` 头文件或调用平台 API；插件间不互相引用。
+- 清单 `plugin.json` 必填 `id`、`name`、`description`、`translationContext`、`width`、`height`、`resizable`；可缩放插件填写 `minWidth`/`minHeight`，`maxWidth`/`maxHeight` 为 `0` 表示无插件内上限；清单展示文案与插件 `tr()` 上下文必须一致。
+- 插件 QML 只允许 `import QtQuick` 与 `import TeakDesk`，根组件复用 `PluginPlaceholder`；不得写业务逻辑、硬编码颜色/间距/圆角、引入动画/`Timer`/网络或平台 API。
+- 所有插件用户可见文案用 `tr()`（C++ 类上下文）并在 `i18n/teakdesk_zh_CN.ts` 维护译文；`lupdate` 命令包含 `src plugins`。
 
 ### 2.5 日志
 
@@ -62,6 +72,7 @@
 ### 3.1 文件与结构
 
 - 文件 PascalCase，与根组件名一致；单文件建议 ≤ 150 行，超出即拆分组件。
+- 窗口、页面与复杂控件优先派生共享基类或复用现有组件（如 `MainWindow` / `SettingsWindow` 统一派生 `BaseWindow`，设置项复用 `SettingRow`、`Dropdown`、`SegmentedControl` 等）；同一窗口公共区域（背景、材质、标题栏、特效层）只在基类中维护一份，子类通过属性/信号定制差异。
 - 根节点可访问性/子元素默认属性明确；对外暴露的属性用 `required property` 或带默认值的 `property`，组件间不通过既成事实的 `id` 互相访问。
 - `id` 用小驼峰（`titleBar`、`themeCard`）。
 - 元素顺序：属性 → 子元素 → 信号处理器。
@@ -73,18 +84,18 @@
 ```qml
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls.Basic     // 一律带 .Basic
 import TeakDesk                   // C++ 注册类型与 Theme 单例
 ```
 
-禁止 `import QtQuick.Controls`（不带样式的导入）、禁止 `QtQuick.Controls` 其它样式、禁止 `QtQuick.Window` 的重复导入（`Window` 在 `QtQuick` 中可用）。
+不引入 `QtQuick.Controls`（含 `.Basic` 等样式）：`Dropdown` 等浮层使用纯 `QtQuick` 图元自绘（打开时动态挂到 `Window.contentItem`）；禁止 `QtQuick.Window` 的重复导入（`Window` 在 `QtQuick` 中可用）。
 
 ### 3.3 禁止事项
 
 - 在 QML 中写业务逻辑、文件/网络 I/O、状态机；复杂 JavaScript（函数 > 15 行，或含多分支业务判断）一律移到 C++。
-- 硬编码颜色、字号、间距、圆角——必须使用 `Theme.xxx` 令牌。
+- 硬编码颜色、字号、间距、圆角——必须使用 `Theme.xxx` 令牌（窗口与桌面组件缩放热区共用 `Theme.resizeEdge` / `Theme.resizeCorner`）。
 - 轮询 `Timer`；任何 QML 动画（含隐式 `Layout` 尺寸动画）；对 `width/height/x/y` 做动画。
 - 用命令式赋值覆盖本应绑定驱动的属性（必要时用 `Binding` 或重算绑定）。
+- 复制粘贴另一窗口或组件的同类 QML 实现；公共部分应上移到共享基类/组件，通过属性或信号定制差异。
 
 ### 3.4 绑定与性能
 
@@ -98,7 +109,7 @@ import TeakDesk                   // C++ 注册类型与 Theme 单例
 - 源语言：英文；译文：简体中文（`i18n/teakdesk_zh_CN.ts`）。
 - QML 用 `qsTr("...")`（上下文自动为文件名）；C++ 用 `tr()`（上下文为类名）。
 - 完整句子 + 占位符（`%1`、复数 `%n`），禁止 `tr("A") + tr("B")` 式拼接。
-- 枚举→文案的映射在代码中集中处理，不在多个文件重复书写同一文案；新增/修改文案的同一提交内运行 `lupdate` 并填写译文。
+- 枚举→文案的映射在代码中集中处理，不在多个文件重复书写同一文案；新增/修改文案的同一提交内运行 `lupdate src plugins -ts i18n/teakdesk_zh_CN.ts` 并填写译文（插件名称/描述位于插件清单与插件类 `tr()`，翻译上下文必须对应）。
 - 菜单等 C++ 持有文案的场景，必须提供 `retranslate()` 并在 `LanguageManager::languageChanged` 时调用。
 - 设置窗口内选项文案与托盘菜单、窗口标题、占位文案全部纳入翻译，不允许硬编码中文或英文。
 
@@ -117,8 +128,10 @@ import TeakDesk                   // C++ 注册类型与 Theme 单例
 
 ## 7. 完成定义（DoD）
 
+0. **每写完一次代码必须暂停**：向用户说明本轮改动，并询问是否继续下一步；未获明确同意不得执行构建、测试、运行、打包、提交或回写文档（见 `AGENTS.md` 硬性红线 8）。
 1. `cmake --build --preset debug` 通过，无新增编译警告。
 2. 相关单测 `ctest` 通过；涉及界面则在 Windows 本机实际启动冒烟对应 AC 用例。
 3. 文案改动已 `lupdate` 且 `ts` 无新增未翻译条目。
 4. 受影响的文档已回写；性能相关改动附 `docs/PERFORMANCE.md` 实测记录。
 5. 未超出 MVP 范围、未新增未登记依赖。
+6. 已评估复用：公共结构/逻辑已抽成共享基类、组件或函数，没有为同一功能在多处重复维护。

@@ -20,16 +20,19 @@ QString sanitizeThemeMode(const QString &value)
 
 QString sanitizeMaterial(const QString &value)
 {
-    if (value == QLatin1String("solid") || value == QLatin1String("acrylic"))
+    if (value == QLatin1String("solid"))
         return value;
+    // 历史配置值 acrylic 规范化为毛玻璃，避免升级后回退纯色
+    if (value == QLatin1String("frosted") || value == QLatin1String("acrylic"))
+        return QStringLiteral("frosted");
     return QStringLiteral("solid");
 }
 
 QString sanitizeEffect(const QString &value)
 {
-    if (value == QLatin1String("aurora") || value == QLatin1String("shimmer")
-        || value == QLatin1String("starlight"))
+    if (value == QLatin1String("aurora") || value == QLatin1String("starlight"))
         return value;
+    // 历史 shimmer（流光）已移除，与未知值一样回退 none
     return QStringLiteral("none");
 }
 

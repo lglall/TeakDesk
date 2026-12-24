@@ -1,0 +1,13 @@
+{
+  "id": "file",
+  "name": "File",
+  "description": "Placeholder for a file shortcut.",
+  "translationContext": "FilePlugin",
+  "width": 96,
+  "height": 96,
+  "resizable": false,
+  "minWidth": 96,
+  "minHeight": 96,
+  "maxWidth": 0,
+  "maxHeight": 0
+}

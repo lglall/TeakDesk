@@ -16,6 +16,12 @@ if (Test-Path $dist) {
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 Copy-Item $exe $dist
 
+$plugins = Join-Path $root 'build\release\plugins'
+if (-not (Test-Path $plugins)) {
+    throw "Release plugins not found: $plugins (run 'cmake --build --preset release' first)"
+}
+Copy-Item $plugins (Join-Path $dist 'plugins') -Recurse
+
 $src = Join-Path $root 'src'
 & (Join-Path $qtBin 'windeployqt.exe') --release --no-translations --qmldir $src (Join-Path $dist 'TeakDesk.exe')
 if ($LASTEXITCODE -ne 0) {

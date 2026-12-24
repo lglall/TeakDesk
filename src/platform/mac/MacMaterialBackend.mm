@@ -41,7 +41,7 @@ void MacMaterialBackend::applyToWindow(QWindow *window, const QString &theme, Ef
     if (!hostView)
         return;
 
-    const bool wantsBlur = material == EffectiveMaterial::Acrylic;
+    const bool wantsBlur = material == EffectiveMaterial::Frosted;
     NSVisualEffectView *effect = static_cast<NSVisualEffectView *>(m_effectViews.value(window, nullptr));
 
     if (!wantsBlur) {

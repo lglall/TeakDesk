@@ -23,8 +23,8 @@ QtObject {
     readonly property color textOnDanger: "#FFFFFF"
     readonly property color focusRing: isDark ? "#E19A5C" : "#A55A24"
 
-    readonly property real alphaAcrylic: isDark ? 0.60 : 0.65
-    readonly property real alphaAcrylicDegraded: 0.88
+    readonly property real alphaFrosted: isDark ? 0.60 : 0.65
+    readonly property real alphaFrostedDegraded: 0.88
     readonly property real alphaImageTint: 0.35
 
     readonly property int space1: 4
@@ -38,6 +38,14 @@ QtObject {
     readonly property int radiusMd: 10
     readonly property int radiusLg: 14
     readonly property int radiusFull: 999
+
+    readonly property int resizeEdge: 6
+    readonly property int resizeCorner: 12
+
+    readonly property int pluginHeader: 24
+    readonly property int containerHeader: pluginHeader
+    readonly property int containerPadding: 8
+    readonly property int containerGap: 8
 
     readonly property int fontCaption: 12
     readonly property int fontBody: 13
@@ -57,17 +65,14 @@ QtObject {
     readonly property color effectAuroraA: isDark ? "#E19A5C" : "#D9844A"
     readonly property color effectAuroraB: isDark ? "#4FC3B8" : "#3FA7A0"
     readonly property color effectAuroraC: isDark ? "#8E7CF0" : "#7C6FE0"
-    readonly property real effectAuroraOpacity: isDark ? 0.24 : 0.15
-    readonly property color effectShimmerA: isDark ? "#FFF2DE" : "#C77837"
-    readonly property color effectShimmerB: isDark ? "#E19A5C" : "#A55A24"
-    readonly property real effectShimmerOpacity: isDark ? 0.14 : 0.10
-    readonly property color effectStar: isDark ? "#FFE7C4" : "#A55A24"
-    readonly property real effectStarOpacityMin: 0.08
-    readonly property real effectStarOpacityMax: isDark ? 0.85 : 0.45
+    readonly property real effectAuroraOpacity: isDark ? 0.24 : 0.30
+    readonly property color effectStar: isDark ? "#FFE7C4" : "#8F4E1F"
+    readonly property real effectStarOpacityMin: isDark ? 0.08 : 0.15
+    readonly property real effectStarOpacityMax: isDark ? 0.85 : 0.80
+    readonly property color effectMeteor: isDark ? "#FFF6E3" : "#A55A24"
+    readonly property real effectMeteorOpacity: isDark ? 0.9 : 0.85
     readonly property int effectAuroraSlow: 18000
     readonly property int effectAuroraMid: 14000
-    readonly property int effectShimmerFast: 4800
-    readonly property int effectShimmerSlow: 7200
     readonly property int effectStarTwinkleMin: 1600
     readonly property int effectStarTwinkleMax: 3800
 }

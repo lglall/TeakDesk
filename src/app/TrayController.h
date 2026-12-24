@@ -19,6 +19,7 @@ public:
 
 signals:
     void settingsRequested();
+    void pluginMarketRequested();
     void toggleMainRequested();
     void quitRequested();
 
@@ -29,6 +30,7 @@ private:
     QMenu *m_menu = nullptr;
     QAction *m_toggleAction = nullptr;
     QAction *m_settingsAction = nullptr;
+    QAction *m_pluginMarketAction = nullptr;
     QAction *m_quitAction = nullptr;
     bool m_mainVisible = false;
 };

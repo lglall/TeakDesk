@@ -33,11 +33,13 @@ TrayController::TrayController(QObject *parent)
 {
     m_toggleAction = m_menu->addAction(QString());
     m_settingsAction = m_menu->addAction(QString());
+    m_pluginMarketAction = m_menu->addAction(QString());
     m_menu->addSeparator();
     m_quitAction = m_menu->addAction(QString());
 
     connect(m_toggleAction, &QAction::triggered, this, &TrayController::toggleMainRequested);
     connect(m_settingsAction, &QAction::triggered, this, &TrayController::settingsRequested);
+    connect(m_pluginMarketAction, &QAction::triggered, this, &TrayController::pluginMarketRequested);
     connect(m_quitAction, &QAction::triggered, this, &TrayController::quitRequested);
 
     m_tray->setIcon(trayIcon());
@@ -71,6 +73,7 @@ void TrayController::retranslate()
 {
     updateToggleText();
     m_settingsAction->setText(tr("Settings…"));
+    m_pluginMarketAction->setText(tr("Plugin Market"));
     m_quitAction->setText(tr("Quit"));
 }
 

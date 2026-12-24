@@ -8,7 +8,7 @@
 | 语言 | C++20 + QML（macOS 平台层含 Objective-C++） | |
 | 构建 | CMake ≥ 3.24 + Ninja + `CMakePresets.json` | 本机 CMake 3.30.5 |
 | 编译器 | MinGW-w64 g++ 15.1.0（Windows 本机）；CI 各端默认原生编译器 | |
-| UI 风格 | Qt Quick Controls **Basic** 风格（`QQuickStyle::setStyle("Basic")`） | 纯自绘，主题完全可控，无原生样式开销 |
+| UI 风格 | 纯 QML 自绘（不使用 `QtQuick.Controls` / 样式插件） | 主题完全可控，不部署 Controls 样式与模板库，降低启动与常驻内存 |
 | 语言/翻译 | Qt Linguist（`lupdate` / `lrelease` / `qt_add_translations`） | 源语言英文，译文 zh_CN |
 | 目标平台 | Windows 10 1809+ (x64)、macOS 12+、Linux x64（X11/Wayland） | 三端同步实现，CI 三端构建 |
 
@@ -29,13 +29,12 @@
 | `Qt6::Core` | 基础、QSettings、QStandardPaths、QLocalServer 依赖（Network） |
 | `Qt6::Gui` | QWindow、QStyleHints、QIcon |
 | `Qt6::Qml` / `Qt6::Quick` | QML 引擎与场景图 |
-| `Qt6::QuickControls2` | Basic 风格控件 |
 | `Qt6::Widgets` | **仅**用于 `QSystemTrayIcon` 与 `QMenu`（不显示任何 QWidget） |
 | `Qt6::Network` | 仅用于 `QLocalServer` / `QLocalSocket` 单实例 |
 | `Qt6::LinguistTools` | 构建期 `qt_add_translations` / lrelease |
 | `Qt6::Test` | 仅测试目标链接 |
 
-QML 导入：`QtQuick`、`QtQuick.Layouts`、`QtQuick.Controls.Basic`、`TeakDesk`。不使用 `ShaderEffect`/`MultiEffect`，不引入 `QtQuick.Dialogs`（背景图片选择由 C++ `QFileDialog` 提供，避免多部署整套 dialogs/样式插件）。
+QML 导入：`QtQuick`、`QtQuick.Layouts`、`TeakDesk`。不使用 `QtQuick.Controls`（含 Basic 样式）、不使用 `ShaderEffect`/`MultiEffect`，不引入 `QtQuick.Dialogs`（背景图片选择由 C++ `QFileDialog` 提供，避免多部署整套 dialogs/样式插件）。插件占位 QML 只导入 `QtQuick` 与 `TeakDesk`（复用 `PluginPlaceholder` 与 `Theme`），不引入额外模块。
 
 禁止引入：QtQuick3D、Multimedia、Charts、SQL、WebEngine、Concurrent 及任何第三方库。
 
@@ -62,15 +61,18 @@ TeakDesk/
 │  ├─ tray/       tray_16/32/48.png、trayTemplate.png + @2x（macOS 菜单栏模板图）
 │  ├─ teakdesk.rc Windows 资源脚本（exe 图标 + VERSIONINFO 0.1.0）
 │  └─ teakdesk.desktop  Linux 桌面入口（AppImage 用）
+├─ cmake/         TeakDeskPlugin.cmake（插件子项目共享构建助手）
+├─ plugins/       独立插件子项目：weather/ · clock/ · file/ · folder/ · container/
 ├─ scripts/       package-windows.ps1 · package-macos.sh · package-linux.sh
 ├─ i18n/          teakdesk_zh_CN.ts
 ├─ src/
 │  ├─ main.cpp
 │  ├─ app/        AppController · SingleInstanceGuard · TrayController · WindowManager
-│  ├─ core/       AppSettings · ThemeManager · LanguageManager · MaterialBackend
+│  ├─ core/       AppSettings · ThemeManager · LanguageManager · MaterialBackend · DesktopLayout · DesktopPlacement · DesktopSnap · DesktopResize · PluginRegistry
+│  ├─ plugin/     TeakDeskPlugin.h（宿主/插件共享接口）
 │  ├─ platform/   win/ · mac/ · linux/
-│  └─ ui/         MainWindow.qml · SettingsWindow.qml · Theme.qml · components/
-└─ tests/         tst_appsettings.cpp · tst_theme.cpp · tst_language.cpp · tst_material.cpp
+│  └─ ui/         MainWindow.qml · SettingsWindow.qml · PluginMarketWindow.qml · Theme.qml · components/（含 BaseWindow.qml、DesktopItem.qml、DesktopContainer.qml、DesktopResizeHandle.qml、PluginTitleBar.qml、PluginPlaceholder.qml）
+└─ tests/         tst_appsettings.cpp · tst_theme.cpp · tst_language.cpp · tst_material.cpp · tst_desktoplayout.cpp · tst_plugins.cpp
 ```
 
 ## 4. CMake 结构（Sprint 1 落地）
@@ -82,9 +84,10 @@ TeakDesk/
   - `qt_add_qml_module(TeakDesk URI TeakDesk VERSION 1.0 OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/TeakDesk_qml_module QML_FILES ...)`；`Theme.qml` 设置 `QT_QML_SINGLETON_TYPE TRUE`。`OUTPUT_DIRECTORY` 必须独立于可执行文件名：Linux 输出文件无 `.exe` 后缀，默认模块目录 `build/<preset>/TeakDesk/` 会与可执行文件 `TeakDesk` 冲突（`ld: cannot open output file TeakDesk: Is a directory`）。
   - `qt_add_translations(TeakDesk TS_FILES i18n/teakdesk_zh_CN.ts RESOURCE_PREFIX "/i18n")`（Sprint 4 启用）。
   - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi`，macOS 链 AppKit。
-  - 当前模块（Sprint 4）：`Core Gui Qml Quick QuickControls2 Widgets Network LinguistTools Test`（`Test` 仅测试目标使用；Linguist 工具 `lupdate`/`lrelease` 与 `Qt6LinguistTools` 随 Qt 6.12.1 基础包提供，Qt 6.12 仓库没有 `qttools` addon 模块，CI 的 `install-qt-action` 不要传 `modules: qttools`，否则 aqtinstall 直接失败）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`（`QtQuick.Controls.Basic` 不导出 `IconImage`）。
+  - 当前模块：`Core Gui Qml Quick Widgets Network LinguistTools Test`（`Test` 仅测试目标使用；Linguist 工具 `lupdate`/`lrelease` 与 `Qt6LinguistTools` 随 Qt 6.12.1 基础包提供，Qt 6.12 仓库没有 `qttools` addon 模块，CI 的 `install-qt-action` 不要传 `modules: qttools`，否则 aqtinstall 直接失败）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`。
   - 静态资源用 `qt_add_resources(TeakDesk "teakdesk_assets" PREFIX "/assets" BASE "assets" FILES ...)` 打包，运行时路径 `:/assets/...`（QML 用 `qrc:/assets/...`）。
-  - `enable_testing()` + `add_subdirectory(tests)` 已接入：`tst_appsettings`、`tst_theme`、`tst_material`、`tst_language`（测试目标直接编译对应 `.cpp`；Windows 额外链接 `dwmapi`，macOS 链接 AppKit；`tst_language` 另编入 `Logging`）。
+  - `add_subdirectory(plugins)` 构建五个独立插件子项目（`plugins/<id>/CMakeLists.txt` 可独立配置；根项目内由 `cmake/TeakDeskPlugin.cmake` 的 `teakdesk_add_plugin` 创建 `MODULE` 库，仅链接 `Qt6::Core`，嵌入 `qml/` 资源，输出动态库 + `plugin.json` 到 `build/<preset>/plugins/<id>/`）；宿主 `PluginRegistry` 使用 `Qt6::Core` 的 `QPluginLoader` 动态加载，无需新增 Qt 模块。
+  - `enable_testing()` + `add_subdirectory(tests)` 已接入：`tst_appsettings`、`tst_theme`、`tst_material`、`tst_language`、`tst_desktoplayout`、`tst_plugins`（测试目标直接编译对应 `.cpp`；Windows 额外链接 `dwmapi`，macOS 链接 AppKit；`tst_language` 另编入 `Logging`；插件相关测试通过编译宏 `TEAKDESK_TEST_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"` 获取构建产物目录）。
 - 编译选项：Release 默认优化即可；可评估 `-flto`，如影响构建或收益不明显则不加。
 - 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）；包含 `WinMaterialBackend`/`WinAutoStart`、`MacMaterialBackend`/`MacAutoStart`、`LinuxMaterialBackend`/`LinuxAutoStart`。
 - Windows 资源编译：`enable_language(RC)`，`target_sources(TeakDesk PRIVATE assets/teakdesk.rc)`（exe 图标 + VERSIONINFO）；`CMAKE_RC_COMPILER` 在 preset 中指向 MinGW `windres.exe`（否则 Ninja 以裸 `windres` 调用失败，改 preset 后需清空 `build/<preset>` 重新配置）。
@@ -118,8 +121,12 @@ PATH="/d/Qt/Tools/mingw1510_64/bin:/d/Qt/6.12.1/mingw_64/bin:$PATH" ./build/debu
 # 单测
 D:/Qt/Tools/CMake_64/bin/ctest.exe --test-dir build/debug --output-on-failure
 
-# 翻译（改文案后）
-D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src -ts i18n/teakdesk_zh_CN.ts
+# 翻译（改文案后，包含插件源）
+D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src plugins -ts i18n/teakdesk_zh_CN.ts
+
+# 单独配置/构建某个插件子项目（可选；需与主项目同一工具链）
+D:/Qt/Tools/CMake_64/bin/cmake.exe -S plugins/weather -B build/plugin-weather -G Ninja -DCMAKE_PREFIX_PATH=D:/Qt/6.12.1/mingw_64
+D:/Qt/Tools/CMake_64/bin/cmake.exe --build build/plugin-weather
 ```
 
 ## 6. 版本控制与 CI
@@ -137,14 +144,14 @@ D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src -ts i18n/teakdesk_zh_CN.ts
 
 | 平台 | 命令 / 方式 | 状态 |
 |---|---|---|
-| Windows | `cmake --build --preset release` 后 `powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1`：清理 `dist/TeakDesk-win64/`，复制 `TeakDesk.exe`，执行 `windeployqt.exe --release --no-translations --qmldir src <dist>\TeakDesk.exe` | 已走通（本机实测，见下） |
-| macOS | `scripts/package-macos.sh`：`macdeployqt TeakDesk.app -dmg -always-overwrite`，产物移入 `dist/` | 脚本已落地，待 macOS / CI 验证 |
-| Linux | `scripts/package-linux.sh`：`linuxdeploy --plugin qt` + `appimagetool` 生成 `dist/TeakDesk-x86_64.AppImage`（需 linuxdeploy、qt 插件、appimagetool 在 PATH） | 脚本已落地，待 Linux / CI 验证 |
+| Windows | `cmake --build --preset release` 后 `powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1`：清理 `dist/TeakDesk-win64/`，复制 `TeakDesk.exe` 与 `build\release\plugins` 到 `dist\TeakDesk-win64\plugins`，执行 `windeployqt.exe --release --no-translations --qmldir src <dist>\TeakDesk.exe` | 已走通（本机实测，见下；Sprint 8 插件打包待复测） |
+| macOS | `scripts/package-macos.sh`：把 `build/release/plugins` 复制到 `TeakDesk.app/Contents/PlugIns/plugins` 后执行 `macdeployqt TeakDesk.app -dmg -always-overwrite`，产物移入 `dist/` | 脚本已落地，Sprint 8 插件打包待 macOS / CI 验证 |
+| Linux | `scripts/package-linux.sh`：`linuxdeploy --plugin qt` 后把 `build/release/plugins` 复制到 `AppDir/usr/bin/plugins`，再由 `appimagetool` 生成 `dist/TeakDesk-x86_64.AppImage`（需 linuxdeploy、qt 插件、appimagetool 在 PATH） | 脚本已落地，Sprint 8 插件打包待 Linux / CI 验证 |
 
 Windows 打包要点：
 - 必须带 `--qmldir src`：本项目的 QML 已编入 exe 资源，windeployqt 无法从二进制推断 `QtQuick.Layouts` 等导入，不带该参数时 `dist/.../qml` 为空、运行时报 "module QtQuick.Layouts is not installed"。
-- 打包目录自含 Qt DLL、QML 模块、MinGW 运行时与平台插件；在剔除 Qt/MinGW PATH 的干净环境下实测可启动并显示主窗口。
-- 本机结果（Win10 19045，Release 0.1.0，Sprint 6 最终版）：`dist/TeakDesk-win64` 共 157 个文件、90.7 MB（含 `Qt6Core/Gui/Qml/Quick/QuickControls2/Widgets/Network/Svg` 等 DLL 与 `qml/` 模块树；`opengl32sw.dll` 为 windeployqt 默认部署的软件渲染后备）。`TeakDesk.exe` 的 FileDescription / ProductName 为 TeakDesk，FileVersion 0.1.0。Sprint 6 移除 `QtQuick.Dialogs` 改 C++ `QFileDialog`、移除透明/毛玻璃/液态玻璃后 QML 模块与插件减少，但设置窗口新增布局/背景图片/开机启动相关 Basic 控件，总数与体积基本持平（Sprint 5：61 文件 / 83.6 MB 为旧统计口径，Sprint 6 首次完整统计为 157 文件 / 89.7 MB；增补材质切换防闪与可选特效后重新打包为 157 文件 / 90.7 MB）。
+- 打包目录自含 Qt DLL、QML 模块、MinGW 运行时与平台插件，以及 `plugins/<id>/`（动态库 + `plugin.json`）；宿主默认从可执行文件同级 `plugins/` 读取。在剔除 Qt/MinGW PATH 的干净环境下实测可启动并显示主窗口。
+- 本机结果（Win10 19045，Release 0.1.0，Sprint 6 最终版）：`dist/TeakDesk-win64` 共 157 个文件、90.7 MB（含 `Qt6Core/Gui/Qml/Quick/QuickControls2/Widgets/Network/Svg` 等 DLL 与 `qml/` 模块树；`opengl32sw.dll` 为 windeployqt 默认部署的软件渲染后备）。`TeakDesk.exe` 的 FileDescription / ProductName 为 TeakDesk，FileVersion 0.1.0。Sprint 6 移除 `QtQuick.Dialogs` 改 C++ `QFileDialog`、移除透明/液态玻璃、材质统一为纯色/毛玻璃后 QML 模块与插件减少，但设置窗口新增布局/背景图片/开机启动相关 Basic 控件，总数与体积基本持平（Sprint 5：61 文件 / 83.6 MB 为旧统计口径，Sprint 6 首次完整统计为 157 文件 / 89.7 MB；增补材质切换防闪与可选特效后重新打包为 157 文件 / 90.7 MB）。Sprint 7 内存优化已移除 `QtQuick.Controls.Basic` 与 `Qt6::QuickControls2`，预期部署不再包含 Controls/Svg 模块树，打包文件数与体积待重新打包复测。
 - 压缩分发：将 `dist/TeakDesk-win64` 目录打包为 zip（未纳入脚本，按发布需要手工执行）。
 
 MVP 要求 Windows 打包在 Sprint 5 实际走通（已完成）；macOS/Linux 打包脚本落地并在对应平台/CI 验证（若 CI 无 GUI 环境，至少验证产物可生成；Sprint 6 最终版待推送后由 GitHub CI 三端构建与单测补跑）。

@@ -44,18 +44,19 @@ MaterialBackend::~MaterialBackend()
 
 MaterialBackend::EffectiveMaterial MaterialBackend::expectedMaterial(const QString &requested)
 {
-    if (requested == QLatin1String("acrylic"))
-        return EffectiveMaterial::Acrylic;
+    // 历史配置值 acrylic 保留为毛玻璃别名，避免升级后材质回退为纯色
+    if (requested == QLatin1String("frosted") || requested == QLatin1String("acrylic"))
+        return EffectiveMaterial::Frosted;
     return EffectiveMaterial::Solid;
 }
 
 MaterialBackend::EffectiveMaterial MaterialBackend::resolveMaterial(const QString &requested,
                                                                     const Capabilities &capabilities)
 {
-    if (requested == QLatin1String("acrylic")) {
+    if (requested == QLatin1String("frosted") || requested == QLatin1String("acrylic")) {
         if (!capabilities.compositing)
             return EffectiveMaterial::Solid;
-        return capabilities.nativeBlur ? EffectiveMaterial::Acrylic : EffectiveMaterial::AcrylicDegraded;
+        return capabilities.nativeBlur ? EffectiveMaterial::Frosted : EffectiveMaterial::FrostedDegraded;
     }
 
     return EffectiveMaterial::Solid;
@@ -64,10 +65,10 @@ MaterialBackend::EffectiveMaterial MaterialBackend::resolveMaterial(const QStrin
 QString MaterialBackend::toString(EffectiveMaterial material)
 {
     switch (material) {
-    case EffectiveMaterial::Acrylic:
-        return QStringLiteral("acrylic");
-    case EffectiveMaterial::AcrylicDegraded:
-        return QStringLiteral("acrylicDegraded");
+    case EffectiveMaterial::Frosted:
+        return QStringLiteral("frosted");
+    case EffectiveMaterial::FrostedDegraded:
+        return QStringLiteral("frostedDegraded");
     case EffectiveMaterial::Solid:
         break;
     }

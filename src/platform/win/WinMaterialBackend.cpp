@@ -10,7 +10,8 @@ namespace {
 
 // Win10 1803+ 未公开接口：SetWindowCompositionAttribute
 constexpr DWORD kAccentDisabled = 0;
-constexpr DWORD kAccentEnableAcrylicBlurBehind = 4;
+// 毛玻璃使用 BlurBehind；AcrylicBlurBehind 在 Win10 拖动窗口时每帧重算模糊，明显发滞
+constexpr DWORD kAccentEnableBlurBehind = 3;
 constexpr DWORD kWindowCompositionAccentPolicy = 19;
 
 // Win11 22H2+ 公开接口
@@ -47,15 +48,15 @@ bool isWin11BackdropAvailable()
            >= QOperatingSystemVersion(QOperatingSystemVersion::Windows, 10, 0, 22621);
 }
 
-void applyAcrylicBehind(HWND hwnd, bool enabled)
+void applyBlurBehind(HWND hwnd, bool enabled)
 {
     const auto fn = setWindowCompositionAttributeFn();
     if (!fn)
         return;
 
     AccentPolicy policy{};
-    policy.accentState = enabled ? kAccentEnableAcrylicBlurBehind : kAccentDisabled;
-    // 极低 alpha 仅用于启用 Win10 亚克力背景；着色由 QML 材质层负责
+    policy.accentState = enabled ? kAccentEnableBlurBehind : kAccentDisabled;
+    // 极低 alpha 仅用于启用 Win10 背景模糊；着色由 QML 材质层负责
     policy.gradientColor = enabled ? 0x01000000u : 0u;
 
     WindowCompositionAttribData data{kWindowCompositionAccentPolicy, &policy, sizeof(policy)};
@@ -91,12 +92,12 @@ void WinMaterialBackend::applyToWindow(QWindow *window, const QString &theme, Ef
     if (!hwnd)
         return;
 
-    const bool wantsBlur = material == EffectiveMaterial::Acrylic;
+    const bool wantsBlur = material == EffectiveMaterial::Frosted;
     const bool dark = theme == QLatin1String("dark");
 
     if (isWin11BackdropAvailable()) {
         applyWin11Backdrop(hwnd, wantsBlur, dark);
         return;
     }
-    applyAcrylicBehind(hwnd, wantsBlur);
+    applyBlurBehind(hwnd, wantsBlur);
 }

@@ -1,0 +1,5 @@
+add_subdirectory(weather)
+add_subdirectory(clock)
+add_subdirectory(file)
+add_subdirectory(folder)
+add_subdirectory(container)

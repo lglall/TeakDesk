@@ -40,6 +40,50 @@ teakdesk_add_test(tst_language
     ${CMAKE_SOURCE_DIR}/src/core/Logging.cpp
 )
 
+teakdesk_add_test(tst_desktoplayout
+    ${CMAKE_SOURCE_DIR}/src/core/DesktopLayout.h
+    ${CMAKE_SOURCE_DIR}/src/core/DesktopLayout.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/DesktopPlacement.h
+    ${CMAKE_SOURCE_DIR}/src/core/DesktopPlacement.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/DesktopResize.h
+    ${CMAKE_SOURCE_DIR}/src/core/DesktopResize.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/DesktopSnap.h
+    ${CMAKE_SOURCE_DIR}/src/core/DesktopSnap.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/PluginRegistry.h
+    ${CMAKE_SOURCE_DIR}/src/core/PluginRegistry.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/Logging.h
+    ${CMAKE_SOURCE_DIR}/src/core/Logging.cpp
+    ${CMAKE_SOURCE_DIR}/src/plugin/TeakDeskPlugin.h
+)
+target_compile_definitions(tst_desktoplayout PRIVATE
+    TEAKDESK_TEST_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
+)
+add_dependencies(tst_desktoplayout
+    teakdesk_plugin_weather
+    teakdesk_plugin_clock
+    teakdesk_plugin_file
+    teakdesk_plugin_folder
+    teakdesk_plugin_container
+)
+
+teakdesk_add_test(tst_plugins
+    ${CMAKE_SOURCE_DIR}/src/core/PluginRegistry.h
+    ${CMAKE_SOURCE_DIR}/src/core/PluginRegistry.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/Logging.h
+    ${CMAKE_SOURCE_DIR}/src/core/Logging.cpp
+    ${CMAKE_SOURCE_DIR}/src/plugin/TeakDeskPlugin.h
+)
+target_compile_definitions(tst_plugins PRIVATE
+    TEAKDESK_TEST_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
+)
+add_dependencies(tst_plugins
+    teakdesk_plugin_weather
+    teakdesk_plugin_clock
+    teakdesk_plugin_file
+    teakdesk_plugin_folder
+    teakdesk_plugin_container
+)
+
 if(WIN32)
     target_sources(tst_material PRIVATE
         ${CMAKE_SOURCE_DIR}/src/platform/win/WinMaterialBackend.h

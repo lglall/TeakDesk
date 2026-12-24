@@ -4,6 +4,7 @@ Rectangle {
     id: root
 
     property bool danger: false
+    property bool focusable: true
     readonly property bool hovered: mouseArea.containsMouse
     readonly property color glyphColor: danger && hovered ? Theme.textOnDanger
                                       : hovered ? Theme.textPrimary
@@ -15,15 +16,21 @@ Rectangle {
     implicitWidth: 28
     implicitHeight: 28
     radius: Theme.radiusSm
-    activeFocusOnTab: true
-    border.width: activeFocus ? 2 : 0
+    activeFocusOnTab: focusable
+    border.width: focusable && activeFocus ? 2 : 0
     border.color: Theme.focusRing
     color: danger && hovered ? Theme.danger
          : hovered ? Theme.bgSurfaceHover
          : "transparent"
 
-    Keys.onSpacePressed: root.clicked()
-    Keys.onReturnPressed: root.clicked()
+    Keys.onSpacePressed: {
+        if (root.focusable)
+            root.clicked()
+    }
+    Keys.onReturnPressed: {
+        if (root.focusable)
+            root.clicked()
+    }
 
     Item {
         id: glyphArea
@@ -38,7 +45,8 @@ Rectangle {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: {
-            root.forceActiveFocus()
+            if (root.focusable)
+                root.forceActiveFocus()
             root.clicked()
         }
     }

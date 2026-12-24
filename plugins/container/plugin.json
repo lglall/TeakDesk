@@ -1,0 +1,14 @@
+{
+  "id": "container",
+  "name": "Container",
+  "description": "Groups widgets and arranges them automatically.",
+  "translationContext": "ContainerPlugin",
+  "width": 360,
+  "height": 120,
+  "resizable": false,
+  "minWidth": 360,
+  "minHeight": 120,
+  "maxWidth": 0,
+  "maxHeight": 0,
+  "container": true
+}
