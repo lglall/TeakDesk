@@ -3,6 +3,7 @@
   "name": "Container",
   "description": "Groups widgets and arranges them automatically.",
   "translationContext": "ContainerPlugin",
+  "script": "ContainerWidget.qml",
   "width": 360,
   "height": 120,
   "resizable": false,
@@ -10,5 +11,8 @@
   "minHeight": 120,
   "maxWidth": 0,
   "maxHeight": 0,
-  "container": true
+  "container": true,
+  "titleBarVisible": "always",
+  "backgroundVisible": true,
+  "usesFileIcon": false
 }

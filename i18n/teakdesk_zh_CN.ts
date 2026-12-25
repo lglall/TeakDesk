@@ -92,12 +92,12 @@
 <context>
     <name>ClockPlugin</name>
     <message>
-        <location filename="../plugins/clock/ClockPlugin.cpp" line="10"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="22"/>
         <source>Clock</source>
         <translation>时钟</translation>
     </message>
     <message>
-        <location filename="../plugins/clock/ClockPlugin.cpp" line="15"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="23"/>
         <source>Placeholder for a clock widget.</source>
         <translation>时钟小组件占位。</translation>
     </message>
@@ -105,12 +105,12 @@
 <context>
     <name>ContainerPlugin</name>
     <message>
-        <location filename="../plugins/container/ContainerPlugin.cpp" line="10"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="28"/>
         <source>Container</source>
         <translation>容器</translation>
     </message>
     <message>
-        <location filename="../plugins/container/ContainerPlugin.cpp" line="15"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="29"/>
         <source>Groups widgets and arranges them automatically.</source>
         <translation>将组件收纳并自动排列。</translation>
     </message>
@@ -118,24 +118,24 @@
 <context>
     <name>DesktopLayout</name>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1202"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1394"/>
         <source>Please choose a folder.</source>
         <translation>请选择文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1207"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1409"/>
         <source>The selected folder does not exist.</source>
         <translation>所选文件夹不存在。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1211"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1413"/>
         <source>The selected path is not a folder.</source>
         <translation>所选路径不是文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1227"/>
-        <location filename="../src/core/DesktopLayout.cpp" line="1234"/>
-        <location filename="../src/core/DesktopLayout.cpp" line="1238"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1438"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1445"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1449"/>
         <source>The folder settings target is unavailable.</source>
         <translation>文件夹设置目标不可用。</translation>
     </message>
@@ -151,12 +151,12 @@
 <context>
     <name>FilePlugin</name>
     <message>
-        <location filename="../plugins/file/FilePlugin.cpp" line="10"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="24"/>
         <source>File</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location filename="../plugins/file/FilePlugin.cpp" line="15"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="25"/>
         <source>Placeholder for a file shortcut.</source>
         <translation>文件快捷方式占位。</translation>
     </message>
@@ -164,12 +164,12 @@
 <context>
     <name>FolderPlugin</name>
     <message>
-        <location filename="../plugins/folder/FolderPlugin.cpp" line="14"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="26"/>
         <source>Folder</source>
         <translation>文件夹</translation>
     </message>
     <message>
-        <location filename="../plugins/folder/FolderPlugin.cpp" line="19"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="27"/>
         <source>Placeholder for a folder shortcut.</source>
         <translation>文件夹快捷方式占位。</translation>
     </message>
@@ -182,42 +182,52 @@
         <translation>文件夹设置</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="76"/>
-        <source>Choose which files to show when the folder expands.</source>
-        <translation>选择文件夹展开时要显示的文件。</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="101"/>
-        <source>File directory</source>
-        <translation>文件目录</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="123"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="351"/>
         <source>Filter types</source>
         <translation>过滤类型</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="146"/>
-        <source>Leave empty or use * to show all types.</source>
-        <translation>留空或使用 * 表示显示所有类型。</translation>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="156"/>
+        <source>Choose which folders and files to show when the folder expands.</source>
+        <translation>选择文件夹展开时要显示的文件夹和文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="114"/>
-        <source>Browse…</source>
-        <translation>浏览…</translation>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="184"/>
+        <source>File directories</source>
+        <translation>文件目录</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="132"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="309"/>
+        <source>No folders added yet.</source>
+        <translation>尚未添加文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="343"/>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="359"/>
         <source>e.g. png, jpg, txt (comma separated, empty for all)</source>
         <translation>例如 png, jpg, txt（逗号分隔，留空显示全部）</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="172"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="367"/>
+        <source>Include files in subfolders</source>
+        <translation>包含子文件夹中的文件</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="377"/>
+        <source>Leave empty or use * to show all types; folders are always shown.</source>
+        <translation>留空或使用 * 表示显示所有类型；文件夹始终显示。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="403"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="177"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="408"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -225,9 +235,9 @@
 <context>
     <name>FolderWidget</name>
     <message>
-        <location filename="../plugins/folder/qml/FolderWidget.qml" line="88"/>
-        <source>No matching files</source>
-        <translation>没有匹配的文件</translation>
+        <location filename="../src/ui/components/FolderWidget.qml" line="131"/>
+        <source>No matching items</source>
+        <translation>没有匹配的项目</translation>
     </message>
 </context>
 <context>
@@ -346,12 +356,12 @@
 <context>
     <name>WeatherPlugin</name>
     <message>
-        <location filename="../plugins/weather/WeatherPlugin.cpp" line="10"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="20"/>
         <source>Weather</source>
         <translation>天气</translation>
     </message>
     <message>
-        <location filename="../plugins/weather/WeatherPlugin.cpp" line="15"/>
+        <location filename="../src/core/PluginRegistry.cpp" line="21"/>
         <source>Placeholder for a weather widget.</source>
         <translation>天气小组件占位。</translation>
     </message>

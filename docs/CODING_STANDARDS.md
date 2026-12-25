@@ -56,11 +56,11 @@
 
 ### 2.6 插件规范
 
-- 每个插件独立位于 `plugins/<id>/`（`<id>` 与 `plugin.json` 的 `id` 一致），用 `cmake/TeakDeskPlugin.cmake` 的 `teakdesk_add_plugin()` 构建；插件类继承 `QObject` 与 `TeakDeskPlugin`，使用 `Q_PLUGIN_METADATA`/`Q_INTERFACES` 导出，`pluginId()` 必须与清单一致。
-- 插件只链接 `Qt6::Core`（QML 由宿主引擎加载）；禁止直接包含 `src/app`、`src/platform` 头文件或调用平台 API；插件间不互相引用。
-- 清单 `plugin.json` 必填 `id`、`name`、`description`、`translationContext`、`width`、`height`、`resizable`；可缩放插件填写 `minWidth`/`minHeight`，`maxWidth`/`maxHeight` 为 `0` 表示无插件内上限；清单展示文案与插件 `tr()` 上下文必须一致。
-- 每个插件实现 `TeakDeskPlugin::titleBarVisible(qreal width, qreal height)`，按插件当前宽高决定宿主是否显示标题栏；同时实现 `backgroundVisible()`（宿主是否绘制卡片底色/静止边框，文件/文件夹返回 `false`）与 `usesFileIcon()`（是否按 `path` 显示真实文件名与系统图标，文件/文件夹返回 `true`）；宿主布局仅消费这些结果，不在宿主硬编码具体插件 id 的标题栏/外观/图标规则。插件 QML 根组件必须暴露 `pluginName`、`titleBarVisible` 与 `iconSource` 属性（可复用 `PluginPlaceholder`，或自绘根组件并复用 `PluginPlaceholder` 作为子项），只允许 `import QtQuick` 与 `import TeakDesk`；不得自行拼装 `image://fileicon` 地址、不得写业务逻辑、硬编码颜色/间距/圆角、引入动画/`Timer`/网络或平台 API。
-- 所有插件用户可见文案用 `tr()`（C++ 类上下文）并在 `i18n/teakdesk_zh_CN.ts` 维护译文；`lupdate` 命令包含 `src plugins`。
+- 插件分为 QML 脚本模板与内置插件：模板目录 `plugin-templates/<id>/`（`<id>` 与 `plugin.json` 的 `id` 一致，仅 `weather`/`clock`/`container`），每个目录含 `plugin.json` 清单、入口 QML 脚本（`script` 指定的相对路径）与可选图片/图标；`file`/`folder` 为内置插件，元数据内置于 `PluginRegistry::buildBuiltins()`，界面 QML 位于 `src/ui/components/FileWidget.qml` / `FolderWidget.qml` 并通过 qrc 加载，不进入模板目录。不再使用独立 CMake 子项目、动态库、`QPluginLoader` 或 `TeakDeskPlugin.h`。
+- 清单 `plugin.json` 必填 `id`、`name`、`description`、`translationContext`、`script`、`width`、`height`、`resizable`、`titleBarVisible`；可选 `minWidth`/`minHeight`（默认等于宽高）、`maxWidth`/`maxHeight`（`0` 表示无插件内上限）、`container`（默认 `false`）、`backgroundVisible`（默认 `true`）、`usesFileIcon`（默认 `false`）。`script` 必须为插件目录内存在的相对路径，禁止绝对路径或 `..` 越界；`titleBarVisible` 取 `"always"`、`"never"` 或 `{"whenLargerThan":{"width":N,"height":M}}`（N/M 为正数，任一边超过时显示）；类型或取值非法、目录名与 `id` 不一致时跳过该模板/实例。模板扫描与实例扫描忽略保留 id `file`/`folder` 的残留目录。
+- 模板复制与实例生命周期：点击添加（模板插件）、自动创建容器或旧数据迁移时，由 `PluginRegistry::installInstance()` 把模板目录完整递归复制到用户插件目录 `AppDataLocation/plugins/<id>-<8位hex>/`（唯一实例目录，`instanceId` 即目录名）；`desktop.json` 对模板条目同时保存 `pluginId` 与 `instanceId`，模型 `pluginId` 保持模板 id；未引用模板不复制不解析；删除模板条目/子项、容器析构或整体删除后，对不再被引用的实例调用 `removeInstance()` 递归删除目录。内置 `file`/`folder` 不复制实例、不写 `instanceId`，`installInstance` 拒绝内置 id，加载到带非空 `instanceId` 的内置条目视为异常跳过。阶段一不实现脚本热重载。
+- 宿主布局按插件元数据/清单声明消费 `titleBarVisible`（按当前宽高判定）、`backgroundVisible`（是否绘制卡片底色/静止边框）与 `usesFileIcon`（是否按 `path` 显示真实文件名与系统图标）；文件/文件夹的阶段一宿主特判仍按内置 `pluginId` 保留。插件 QML 根组件必须暴露 `pluginName`、`titleBarVisible` 与 `iconSource` 属性（可复用 `PluginPlaceholder`，或自绘根组件并复用 `PluginPlaceholder` 作为子项），只允许 `import QtQuick` 与 `import TeakDesk`；不得自行拼装 `image://fileicon` 地址、不得写业务逻辑、硬编码颜色/间距/圆角、引入动画/`Timer`/网络或平台 API；插件间不得互相引用。
+- 模板与内置插件的英文文案在 `PluginRegistry.cpp` 用 `QT_TRANSLATE_NOOP` 锚点（`ClockPlugin`/`ContainerPlugin`/`FilePlugin`/`FolderPlugin`/`WeatherPlugin` 上下文）提取，运行时经 `QCoreApplication::translate(context, source)` 翻译；模板 QML 与内置 QML 的用户可见文案用 `qsTr()` 并在 `i18n/teakdesk_zh_CN.ts` 维护译文；`lupdate` 命令为 `lupdate src plugin-templates -ts i18n/teakdesk_zh_CN.ts`。
 
 ### 2.5 日志
 
@@ -109,7 +109,7 @@ import TeakDesk                   // C++ 注册类型与 Theme 单例
 - 源语言：英文；译文：简体中文（`i18n/teakdesk_zh_CN.ts`）。
 - QML 用 `qsTr("...")`（上下文自动为文件名）；C++ 用 `tr()`（上下文为类名）。
 - 完整句子 + 占位符（`%1`、复数 `%n`），禁止 `tr("A") + tr("B")` 式拼接。
-- 枚举→文案的映射在代码中集中处理，不在多个文件重复书写同一文案；新增/修改文案的同一提交内运行 `lupdate src plugins -ts i18n/teakdesk_zh_CN.ts` 并填写译文（插件名称/描述位于插件清单与插件类 `tr()`，翻译上下文必须对应）。
+- 枚举→文案的映射在代码中集中处理，不在多个文件重复书写同一文案；新增/修改文案的同一提交内运行 `lupdate src plugin-templates -ts i18n/teakdesk_zh_CN.ts` 并填写译文（模板清单与内置插件名称/描述位于 `PluginRegistry.cpp` 的 `QT_TRANSLATE_NOOP` 锚点，翻译上下文必须对应）。
 - 菜单等 C++ 持有文案的场景，必须提供 `retranslate()` 并在 `LanguageManager::languageChanged` 时调用。
 - 设置窗口内选项文案与托盘菜单、窗口标题、占位文案全部纳入翻译，不允许硬编码中文或英文。
 

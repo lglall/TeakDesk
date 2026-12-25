@@ -53,18 +53,11 @@ teakdesk_add_test(tst_desktoplayout
     ${CMAKE_SOURCE_DIR}/src/core/PluginRegistry.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Logging.h
     ${CMAKE_SOURCE_DIR}/src/core/Logging.cpp
-    ${CMAKE_SOURCE_DIR}/src/plugin/TeakDeskPlugin.h
 )
 target_compile_definitions(tst_desktoplayout PRIVATE
-    TEAKDESK_TEST_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
+    TEAKDESK_TEST_TEMPLATE_DIR="${CMAKE_BINARY_DIR}/plugin-templates"
 )
-add_dependencies(tst_desktoplayout
-    teakdesk_plugin_weather
-    teakdesk_plugin_clock
-    teakdesk_plugin_file
-    teakdesk_plugin_folder
-    teakdesk_plugin_container
-)
+add_dependencies(tst_desktoplayout teakdesk_plugin_templates)
 # 名称换行高度计算依赖 QFont/QTextLayout（需 QGuiApplication），无人值守环境统一走 offscreen 平台
 if(WIN32)
     # Windows offscreen 平台不会自动加载系统字体，需显式指定字体目录，否则换行测量失真
@@ -80,18 +73,11 @@ teakdesk_add_test(tst_plugins
     ${CMAKE_SOURCE_DIR}/src/core/PluginRegistry.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Logging.h
     ${CMAKE_SOURCE_DIR}/src/core/Logging.cpp
-    ${CMAKE_SOURCE_DIR}/src/plugin/TeakDeskPlugin.h
 )
 target_compile_definitions(tst_plugins PRIVATE
-    TEAKDESK_TEST_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins"
+    TEAKDESK_TEST_TEMPLATE_DIR="${CMAKE_BINARY_DIR}/plugin-templates"
 )
-add_dependencies(tst_plugins
-    teakdesk_plugin_weather
-    teakdesk_plugin_clock
-    teakdesk_plugin_file
-    teakdesk_plugin_folder
-    teakdesk_plugin_container
-)
+add_dependencies(tst_plugins teakdesk_plugin_templates)
 
 if(WIN32)
     target_sources(tst_material PRIVATE

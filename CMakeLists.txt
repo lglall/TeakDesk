@@ -108,17 +108,21 @@ qt_add_qml_module(TeakDesk
         src/ui/components/AppTitleBar.qml
         src/ui/components/AppearanceSettingsPage.qml
         src/ui/components/BaseWindow.qml
+        src/ui/components/Checkbox.qml
         src/ui/components/DesktopContainer.qml
         src/ui/components/DesktopItem.qml
         src/ui/components/DesktopResizeHandle.qml
         src/ui/components/DesktopSurface.qml
         src/ui/components/Dropdown.qml
         src/ui/components/EffectLayer.qml
+        src/ui/components/FileWidget.qml
+        src/ui/components/FolderWidget.qml
         src/ui/components/GeneralSettingsPage.qml
         src/ui/components/GlassSurface.qml
         src/ui/components/IconButton.qml
         src/ui/components/PluginPlaceholder.qml
         src/ui/components/PluginTitleBar.qml
+        src/ui/components/ScrollBar.qml
         src/ui/components/SegmentedControl.qml
         src/ui/components/SettingRow.qml
         src/ui/components/SidebarItem.qml
@@ -170,11 +174,15 @@ elseif(APPLE)
     target_link_libraries(TeakDesk PRIVATE ${APPKIT_FRAMEWORK})
 endif()
 
-set(TEAKDESK_ROOT_DIR "${CMAKE_SOURCE_DIR}")
-set(TEAKDESK_PLUGIN_OUTPUT_DIR "${CMAKE_BINARY_DIR}/plugins")
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
-include(TeakDeskPlugin)
-add_subdirectory(plugins)
+# 内置 QML 脚本插件模板：只读复制到构建产物 plugin-templates/，供运行时与测试读取
+add_custom_target(teakdesk_plugin_templates ALL
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${CMAKE_BINARY_DIR}/plugin-templates"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/plugin-templates"
+            "${CMAKE_BINARY_DIR}/plugin-templates"
+    COMMENT "Copying plugin templates"
+)
+add_dependencies(TeakDesk teakdesk_plugin_templates)
 
 enable_testing()
 add_subdirectory(tests)

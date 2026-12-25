@@ -3,11 +3,15 @@
   "name": "Weather",
   "description": "Placeholder for a weather widget.",
   "translationContext": "WeatherPlugin",
+  "script": "WeatherWidget.qml",
   "width": 220,
   "height": 144,
   "resizable": true,
   "minWidth": 180,
   "minHeight": 120,
   "maxWidth": 0,
-  "maxHeight": 0
+  "maxHeight": 0,
+  "titleBarVisible": "always",
+  "backgroundVisible": true,
+  "usesFileIcon": false
 }

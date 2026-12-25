@@ -33,7 +33,8 @@ AppController::AppController(QQmlEngine *engine, SingleInstanceGuard *guard, QOb
     , m_settings(new AppSettings(AppSettings::defaultFilePath(), this))
     , m_autoStart(new AutoStartManager(m_settings, this))
     , m_desktopLayout(new DesktopLayout(DesktopLayout::defaultFilePath(),
-                                        DesktopLayout::defaultPluginDirectory(), this))
+                                        DesktopLayout::defaultTemplateDirectory(),
+                                        DesktopLayout::defaultUserPluginDirectory(), this))
     , m_themeManager(new ThemeManager(m_settings, this))
     , m_materialBackend(MaterialBackend::instantiate(this))
     , m_languageManager(new LanguageManager(m_settings, engine, this))

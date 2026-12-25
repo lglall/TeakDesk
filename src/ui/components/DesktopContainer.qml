@@ -12,6 +12,8 @@ Rectangle {
     property bool collapsed: false
     property url widgetSource
     property var childItems: []
+    // 容器子项的文件夹条目旁路缓存：folderEntries 为嵌套对象数组，放进 ListModel 动态角色会被转换丢失
+    property var childFolderEntries: []
     property Item surface
 
     x: itemX
@@ -27,9 +29,16 @@ Rectangle {
     onChildItemsChanged: syncChildren()
     Component.onCompleted: syncChildren()
 
-    // 用 ListModel 原地 set/append 同步子项：数量不变时只更新内容与坐标，不重建 delegate
+    // 用 ListModel 原地 set/append 同步子项：数量不变时只更新内容与坐标，不重建 delegate；
+    // folderEntries 是嵌套对象数组，单独以并行 JS 数组保存并整体赋值，delegate 按 index 读取
     function syncChildren() {
         const items = root.childItems ? root.childItems : []
+        const entriesList = []
+        for (let i = 0; i < items.length; ++i) {
+            const child = items[i]
+            entriesList.push(child.folderEntries ? child.folderEntries : [])
+        }
+        root.childFolderEntries = entriesList
         if (childrenModel.count === items.length) {
             for (let i = 0; i < items.length; ++i) {
                 const child = items[i]
@@ -45,8 +54,7 @@ Rectangle {
                     titleBarVisible: child.titleBarVisible,
                     backgroundVisible: child.backgroundVisible === undefined ? true : !!child.backgroundVisible,
                     iconSource: child.iconSource ? String(child.iconSource) : "",
-                    widgetSource: child.widgetSource,
-                    folderEntries: child.folderEntries ? child.folderEntries : []
+                    widgetSource: child.widgetSource
                 })
             }
             return
@@ -66,8 +74,7 @@ Rectangle {
                 titleBarVisible: child.titleBarVisible,
                 backgroundVisible: child.backgroundVisible === undefined ? true : !!child.backgroundVisible,
                 iconSource: child.iconSource ? String(child.iconSource) : "",
-                widgetSource: child.widgetSource,
-                folderEntries: child.folderEntries ? child.folderEntries : []
+                widgetSource: child.widgetSource
             })
         }
     }
@@ -179,7 +186,8 @@ Rectangle {
             backgroundVisible: model.backgroundVisible === undefined ? true : !!model.backgroundVisible
             iconSource: model.iconSource ? String(model.iconSource) : ""
             widgetSource: model.widgetSource
-            folderEntries: model.folderEntries ? model.folderEntries : []
+            folderEntries: root.childFolderEntries && root.childFolderEntries[index]
+                           ? root.childFolderEntries[index] : []
             raiseTarget: root
         }
     }

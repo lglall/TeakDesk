@@ -11,14 +11,14 @@ if [ ! -d "$app" ]; then
     exit 1
 fi
 
-plugins="$build_dir/plugins"
+plugins="$build_dir/plugin-templates"
 if [ ! -d "$plugins" ]; then
-    echo "Release plugins not found: $plugins" >&2
+    echo "Release plugin templates not found: $plugins" >&2
     exit 1
 fi
 mkdir -p "$app/Contents/PlugIns"
-rm -rf "$app/Contents/PlugIns/plugins"
-cp -R "$plugins" "$app/Contents/PlugIns/plugins"
+rm -rf "$app/Contents/PlugIns/plugin-templates"
+cp -R "$plugins" "$app/Contents/PlugIns/plugin-templates"
 
 QT_BIN="${QT_ROOT_DIR:+$QT_ROOT_DIR/bin/}"
 dist="$root/dist"

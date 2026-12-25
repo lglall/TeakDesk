@@ -1,6 +1,6 @@
 # AGENTS.md — TeakDesk 开发公约
 
-TeakDesk 是一款基于 Qt 6 + QML 的跨平台桌面效率工具。当前处于 MVP 阶段，范围只包含：**主窗口（品牌区 + 桌面布局区，可设背景图片与可选特效）、系统托盘（含插件市场入口）、插件市场弹窗（内置占位插件）、设置窗口（左右布局：常规 / 外观，含语言、开机启动、背景图片、材质、颜色、特效）**。桌面布局插件均为独立子项目（`plugins/<id>/`），动态库按需加载：只有已通过插件市场添加、已由外部拖入创建、已记录在 `desktop.json` 或自动创建容器所需的插件才加载；首版占位插件为天气、时钟、文件、文件夹与容器（清单 `"container": true`，**容器不能通过插件市场添加，仅由拖动严重重叠自动创建/吸收**，收纳插件并按自动换行网格随内容自适应大小，**容器子项少于两个时立即删除（仅剩一个时恢复为顶层插件并移动到容器原左上角位置）**；自动创建容器只收纳触发创建的两个插件，新容器占用其它插件位置时把其它插件弹开不吸收；容器内子项可拖动按最近槽位更换排列位置，也可拖出成为顶层插件；拖动松手时防重叠：重叠深度 ≤24px 弹开留 8px，>24px 自动建容器/收纳，容器不嵌套）；插件标题栏是否显示由插件控制（`TeakDeskPlugin::titleBarVisible(width, height)`：文件不显示；文件夹 96×96 图标态不显示、拉大进入列表态显示）；插件市场仅展示天气、时钟（文件、文件夹仅由外部拖入创建，容器不能通过市场添加）；点击文件夹标题栏"设置"弹出文件夹设置对话框（仅设置文件目录与过滤类型，按文件扩展名过滤），文件夹列表态按过滤类型显示真实文件名与系统图标（只读目录元数据，不读取文件内容，上限 100 项）；外部拖入的文件夹自动绑定该路径（默认不过滤），文件自动绑定该文件路径。不实现真实文件打开、文件内容读取、时钟走时或天气请求。首要工程约束是**低内存占用、低 CPU 使用**，任何改动不得突破 `docs/PERFORMANCE.md` 的预算。
+TeakDesk 是一款基于 Qt 6 + QML 的跨平台桌面效率工具。当前处于 MVP 阶段，范围只包含：**主窗口（品牌区 + 桌面布局区，可设背景图片与可选特效）、系统托盘（含插件市场入口）、插件市场弹窗（内置占位插件）、设置窗口（左右布局：常规 / 外观，含语言、开机启动、背景图片、材质、颜色、特效）**。桌面布局插件分为 QML 脚本模板与内置插件：模板位于安装目录 `plugin-templates/<id>/`（`plugin.json` 清单 + QML 脚本 + 可选图片/图标，仅天气、时钟、容器），打开插件市场时读取该目录；通过市场添加、自动创建容器或旧模板数据迁移时，把对应模板整目录复制到用户插件目录（`AppDataLocation/plugins/<id>-<8位hex>/`，唯一实例目录），`desktop.json` 持久化模板 `pluginId` 与实例 `instanceId`；删除模板插件时同步删除对应实例目录；未被引用的模板不复制、不加载。**文件与文件夹属于内置插件**：元数据内置于 `PluginRegistry`，QML 位于 `src/ui/components/FileWidget.qml` / `FolderWidget.qml` 并随应用编译为 qrc 资源，不进入模板目录、不复制实例目录、不写 `instanceId`，外部拖入或 `addPlugin` 创建时直接使用内置元数据与 qrc QML。首版占位插件为模板天气、时钟、容器（清单 `"container": true`，**容器不能通过插件市场添加，仅由拖动严重重叠自动创建/吸收**，收纳插件并按自动换行网格随内容自适应大小，**容器子项少于两个时立即删除（仅剩一个时恢复为顶层插件并移动到容器原左上角位置）**；自动创建容器只收纳触发创建的两个插件，新容器占用其它插件位置时把其它插件弹开不吸收；容器内子项可拖动按最近槽位更换排列位置，也可拖出成为顶层插件；拖动松手时防重叠：重叠深度 ≤24px 弹开留 8px，>24px 自动建容器/收纳，容器不嵌套）与内置文件、文件夹；插件标题栏是否显示由元数据/清单声明控制（`titleBarVisible`：`always` / `never` / `whenLargerThan`；文件 `never`；文件夹 96×96 图标态不显示、拉大进入列表态显示）；插件市场仅展示天气、时钟（文件、文件夹为内置插件，不进入市场，容器不能通过市场添加）；点击文件夹标题栏"设置"弹出文件夹设置对话框（多文件夹路径列表框可添加/删除多个目录、可选递归遍历子文件夹、按文件扩展名过滤），文件夹列表态按过滤类型显示真实文件与子文件夹条目及系统图标（子文件夹始终显示且不受扩展名过滤影响，只读目录元数据，不读取文件内容，上限 100 项），列表内容超出时可滚动；外部拖入的文件夹自动绑定该路径（默认不过滤、不递归），文件自动绑定该文件路径。不实现真实文件打开、文件内容读取、时钟走时或天气请求。首要工程约束是**低内存占用、低 CPU 使用**，任何改动不得突破 `docs/PERFORMANCE.md` 的预算。
 
 ## 文档地图（动手前先读）
 
@@ -54,21 +54,24 @@ D:/Qt/Tools/CMake_64/bin/cmake.exe --build --preset debug
 PATH="/d/Qt/Tools/mingw1510_64/bin:/d/Qt/6.12.1/mingw_64/bin:$PATH" ./build/debug/TeakDesk.exe
 ```
 
-测试（单测不依赖显示器，CI 上用 `QT_QPA_PLATFORM=offscreen`）：
+测试（单测不依赖显示器；Windows 本机运行 ctest 必须把 MinGW 与 Qt 运行时 bin 加入 PATH，否则测试进程因缺少 DLL 报 `0xc0000135`；offscreen 平台另需 `QT_QPA_FONTDIR` 指向系统字体目录，保证 `QTextLayout` 名称测量正确）：
 
 ```bash
+PATH="/d/Qt/Tools/mingw1510_64/bin:/d/Qt/6.12.1/mingw_64/bin:$PATH" \
+QT_QPA_PLATFORM=offscreen \
+QT_QPA_FONTDIR="C:/Windows/Fonts" \
 D:/Qt/Tools/CMake_64/bin/ctest.exe --test-dir build/debug --output-on-failure
 ```
 
 更新翻译（改过 `qsTr()` / `tr()` 文案后必须执行）：
 
 ```bash
-D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src plugins -ts i18n/teakdesk_zh_CN.ts
+D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src plugin-templates -ts i18n/teakdesk_zh_CN.ts
 ```
 
-（插件文案位于 `plugins/<id>/`，必须一并提取；`.qm` 由 CMake 的 `qt_add_translations` 在构建时用 lrelease 生成并嵌入应用资源，无需手工编译。）
+（模板插件文案位于 `plugin-templates/<id>/` 的 QML 脚本，内置文件/文件夹文案位于 `src/ui/components/FileWidget.qml` / `FolderWidget.qml`；模板清单与内置插件名称/描述通过 `PluginRegistry.cpp` 中的翻译锚点提取，必须一并提取；`.qm` 由 CMake 的 `qt_add_translations` 在构建时用 lrelease 生成并嵌入应用资源，无需手工编译。）
 
-发布构建：`cmake --preset release` + `cmake --build --preset release`，构建同时产出 `build/release/plugins/<id>/`（动态库 + `plugin.json`）；打包见 `docs/TECH_STACK.md`。Windows 打包：`powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1`（产物在 `dist/TeakDesk-win64/`，已含 Qt/MinGW 运行时与 `plugins/`）。
+发布构建：`cmake --preset release` + `cmake --build --preset release`，构建同时把 `plugin-templates/` 复制到 `build/release/plugin-templates/`；打包见 `docs/TECH_STACK.md`。Windows 打包：`powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1`（产物在 `dist/TeakDesk-win64/`，已含 Qt/MinGW 运行时与 `plugin-templates/`）。
 
 ## 目录结构
 
@@ -79,7 +82,6 @@ TeakDesk/
 ├─ CMakePresets.json
 ├─ .github/workflows/ci.yml   # 三平台构建 + 单测
 ├─ docs/                      # 产品、架构、技术栈、UI、编码、性能、测试文档
-├─ cmake/                     # TeakDeskPlugin.cmake（插件子项目共享构建助手）
 ├─ assets/
 │  ├─ icons/                  # 应用图标 PNG / ICO
 │  ├─ tray/                   # 托盘 PNG / macOS 模板图
@@ -87,20 +89,16 @@ TeakDesk/
 │  └─ teakdesk.desktop        # Linux 桌面入口
 ├─ scripts/                   # package-windows.ps1 / package-macos.sh / package-linux.sh
 ├─ i18n/                      # teakdesk_zh_CN.ts
-├─ plugins/                   # 独立插件子项目（每个目录可独立 CMake 配置）
-│  ├─ CMakeLists.txt          # 根项目 add_subdirectory 入口
+├─ plugin-templates/          # 内置 QML 脚本插件模板（每目录含 plugin.json + QML + 可选图片/图标）
 │  ├─ weather/                # 天气（可缩放）
 │  ├─ clock/                  # 时钟（可缩放）
-│  ├─ file/                   # 文件（固定尺寸，无标题栏）
-│  ├─ folder/                 # 文件夹（可缩放：96×96 图标态无标题栏 / 拉大列表态有标题栏）
 │  └─ container/              # 容器（固定默认尺寸，自动布局子项）
 ├─ src/
 │  ├─ main.cpp
 │  ├─ app/                    # AppController、SingleInstanceGuard、TrayController、WindowManager
 │  ├─ core/                   # AppSettings、ThemeManager、LanguageManager、MaterialBackend、DesktopLayout、DesktopPlacement、DesktopSnap、DesktopResize、PluginRegistry
-│  ├─ plugin/                 # TeakDeskPlugin.h（宿主与插件共享接口）
 │  ├─ platform/               # win/、mac/、linux/ 平台实现
-│  └─ ui/                     # MainWindow.qml、SettingsWindow.qml、PluginMarketWindow.qml、Theme.qml、components/
+│  └─ ui/                     # MainWindow.qml、SettingsWindow.qml、PluginMarketWindow.qml、Theme.qml、components/（含内置插件 FileWidget.qml / FolderWidget.qml）
 └─ tests/                     # Qt Test 单测（tst_*.cpp）
 ```
 
@@ -122,8 +120,8 @@ TeakDesk/
 - **Linux**：无通用原生背景模糊协议；托盘依赖桌面环境（GNOME 需 AppIndicator 扩展）；无合成器时毛玻璃退化为纯色；开机自启写 `~/.config/autostart/teakdesk.desktop`。
 - **macOS**：托盘点击默认由系统弹菜单，双击行为需真机验证，菜单里提供"设置…"兜底；`.mm` 文件本机（Windows）无法编译，由 CI 验证；开机自启写 LaunchAgent plist。
 - **设置窗口关闭即销毁**（可节省内存），不要改成长期隐藏驻留；主窗口关闭只是隐藏。
-- **插件市场弹窗关闭即销毁**（同样节省内存），入口在托盘"插件市场"；插件为 `plugins/<id>/` 独立 CMake 子项目，每个插件目录含 `plugin.json` 清单与动态库（嵌入自己的 QML 占位组件）。`PluginRegistry` 扫描清单供内部目录与市场展示（市场过滤容器插件）；**只有已添加到 `desktop.json`、点击"添加"或自动创建容器所需的插件才通过 `QPluginLoader` 加载**，未添加插件不得加载动态库。市场弹窗关闭即销毁；`DesktopLayout` 负责模型、尺寸/位置持久化与 `DesktopResize` 约束调用，`DesktopSnap` 为纯函数（8px 阈值；相邻组件边对边与桌面边界吸附均留 `kGap = 8px`；同边/中线对齐精确）；QML 只做热区、坐标映射与绘制，拖拽/缩放仅在松手写盘，禁止动画/轮询/每帧写盘，不引入网络请求。
-- **插件输出与加载路径**：根项目构建把插件输出到 `build/<preset>/plugins/<id>/`（含 `plugin.json` 与动态库）；应用默认在可执行文件同级 `plugins/` 查找（macOS bundle 另查 `Contents/PlugIns/plugins` 与开发构建上级目录，Linux 另查 `../lib/teakdesk/plugins`）。测试通过编译宏 `TEAKDESK_TEST_PLUGIN_DIR` 显式传入构建目录下的 `plugins/`。插件 QML 通过 `import TeakDesk` 使用宿主导出的 `PluginPlaceholder` 与 `Theme` 令牌；插件 C++ 只链接 `Qt6::Core`，禁止引入额外 Qt 模块或平台 API。
+- **插件市场弹窗关闭即销毁**（同样节省内存），入口在托盘"插件市场"；模板插件为 `plugin-templates/<id>/` 下的 QML 脚本插件模板（`plugin.json` 清单 + QML 脚本 + 可选图片/图标，仅 `weather`/`clock`/`container`），不再构建/加载动态库；`file`/`folder` 为内置插件（元数据内置于 `PluginRegistry`，QML 位于 `src/ui/components/` 并经 qrc 加载，不复制实例、不写 `instanceId`，残留同名模板/实例目录忽略）。`PluginRegistry` 扫描模板目录供市场展示（市场过滤 `isContainer`），并按用户插件目录管理模板已安装实例（每个实例是模板目录的完整副本，目录名 `<id>-<8位hex>` 唯一）。**只有点击"添加"（模板插件）、自动创建容器或旧数据迁移时才复制模板生成实例并写入 `desktop.json`（模板条目记录 `pluginId` + `instanceId`）**；删除模板插件时同步删除对应实例目录；未引用的模板不复制。市场弹窗关闭即销毁；`DesktopLayout` 负责模型、尺寸/位置持久化与 `DesktopResize` 约束调用，`DesktopSnap` 为纯函数（8px 阈值；相邻组件边对边与桌面边界吸附均留 `kGap = 8px`；同边/中线对齐精确）；QML 只做热区、坐标映射与绘制，拖拽/缩放仅在松手写盘，禁止动画/轮询/每帧写盘，不引入网络请求。
+- **模板、内置插件与实例路径**：根项目构建把 `plugin-templates/`（三个模板）复制到 `build/<preset>/plugin-templates/`；应用默认在可执行文件同级 `plugin-templates/` 查找（macOS bundle 另查 `Contents/PlugIns/plugin-templates` 与开发构建上级目录，Linux 另查 `../lib/teakdesk/plugin-templates`）；用户插件目录默认为 `QStandardPaths::AppDataLocation/plugins/`。测试通过编译宏 `TEAKDESK_TEST_TEMPLATE_DIR` 显式传入构建目录下的 `plugin-templates/`，用户插件目录默认落在测试临时 `desktop.json` 同级的 `plugins/` 下以保证隔离。旧版 `desktop.json` 中缺少 `instanceId` 的模板条目在加载时自动从模板复制生成实例并回写 `instanceId`。内置 `file`/`folder` 的 `widgetSource` 为 qrc URL（`qrc:/qt/qml/TeakDesk/src/ui/components/FileWidget.qml` / `FolderWidget.qml`），模板插件为实例脚本本地文件 URL；插件 QML 通过 `import TeakDesk` 使用宿主导出的 `PluginPlaceholder` 与 `Theme` 令牌，禁止引入额外 Qt 模块或平台 API。
 - **QML delegate 与 `required property`**：独立组件（如 `DesktopItem.qml`）作为 `Repeater` delegate 时，若根对象把 `pluginId`/`itemX` 等声明为 `required property`，QML 不再向绑定注入 `model` / `index` 上下文导致角色取值为空；应使用普通属性并在 delegate 中显式绑定 `model.xxx` / `index`（或完全采用内联 delegate 并直接声明角色 required 属性）。
 - **背景图片内存**：主窗口背景 `Image` 必须保留 `sourceSize` 绑定窗口尺寸，避免 4K 大图原尺寸解码常驻（会突破性能预算）。
 - **插件 delegate 与 `required property`**：桌面组件 delegate 仍通过显式属性绑定模型角色；`DesktopResizeHandle` 作为子组件只调用宿主 `DesktopItem` 暴露的函数，不直接读写模型。窗口与桌面组件缩放热区统一使用 `Theme.resizeEdge`（6px）与 `Theme.resizeCorner`（12px）令牌（`BaseWindow.qml` 与 `DesktopItem.qml` 共用）。

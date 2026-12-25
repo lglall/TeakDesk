@@ -148,9 +148,11 @@ Rectangle {
             DesktopLayout.commitItemPosition(root.itemIndex)
     }
 
-    // 插件本体：由插件动态库提供，宿主只注入尺寸、名称、标题栏可见性与系统图标绑定
+    // 插件本体：由插件动态库提供，宿主只注入尺寸、名称、标题栏可见性与系统图标绑定；
+    // 置于拖动层之上，使插件内部交互热区（如文件夹滚动条）可接收指针，空白处仍穿透到拖动层
     Loader {
         id: widgetLoader
+        z: 1
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -246,10 +248,22 @@ Rectangle {
             }
             DesktopLayout.commitItemPosition(root.itemIndex)
         }
+
+        // 滚轮转发给插件（文件夹列表滚动）：插件自行消费时不会到达此层，两条路径均只滚动一次
+        onWheel: function(wheel) {
+            const item = widgetLoader.item
+            if (!item || typeof item.scrollBy !== "function")
+                return
+            const delta = wheel.pixelDelta && wheel.pixelDelta.y !== 0
+                          ? wheel.pixelDelta.y : wheel.angleDelta.y
+            if (item.scrollBy(delta))
+                wheel.accepted = true
+        }
     }
 
     // 缩放手柄按需创建：不可缩放或显示标题栏的折叠态下不实例化，减少常驻图元
     Loader {
+        z: 2
         anchors.fill: parent
         active: root.resizable && (!root.titleBarVisible || !root.collapsed)
 
@@ -343,6 +357,7 @@ Rectangle {
     // 标题栏按插件能力延迟加载：文件与紧凑态文件夹不创建任何标题栏图元
     Loader {
         id: titleBarLoader
+        z: 3
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top

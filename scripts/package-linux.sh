@@ -28,14 +28,14 @@ linuxdeploy \
     --icon-file "$work/teakdesk.png" \
     --plugin qt
 
-plugins="$build_dir/plugins"
+plugins="$build_dir/plugin-templates"
 if [ ! -d "$plugins" ]; then
-    echo "Release plugins not found: $plugins" >&2
+    echo "Release plugin templates not found: $plugins" >&2
     exit 1
 fi
 mkdir -p "$work/AppDir/usr/bin"
-rm -rf "$work/AppDir/usr/bin/plugins"
-cp -R "$plugins" "$work/AppDir/usr/bin/plugins"
+rm -rf "$work/AppDir/usr/bin/plugin-templates"
+cp -R "$plugins" "$work/AppDir/usr/bin/plugin-templates"
 
 dist="$root/dist"
 mkdir -p "$dist"

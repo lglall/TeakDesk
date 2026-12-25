@@ -3,7 +3,6 @@
 #include "DesktopPlacement.h"
 #include "DesktopResize.h"
 #include "DesktopSnap.h"
-#include "plugin/TeakDeskPlugin.h"
 
 #include <QByteArray>
 #include <QCoreApplication>
@@ -19,6 +18,7 @@
 #include <QList>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTextLayout>
@@ -28,6 +28,7 @@
 #include <QtNumeric>
 
 #include <algorithm>
+#include <functional>
 
 namespace {
 
@@ -51,15 +52,22 @@ constexpr qreal kCardLabelSideInset = 12.0;
 constexpr int kCardLabelFontPixelSize = 12;
 constexpr int kCardLabelMaxLines = 2;
 
-// 文件夹列表最多展示的条目数；只读目录元数据，不递归、不读取文件内容
+// 文件夹列表最多展示的条目数；只读目录元数据，不读取文件内容
 constexpr int kMaxFolderEntries = 100;
 
-QUrl pathIconUrl(const QString &path)
+QStringList allFolderPaths(const QString &path, const QStringList &extraPaths)
 {
-    // 与 FileIconProvider 约定的路径图标地址：base64url 编码本地绝对路径
-    const QByteArray encoded =
-        path.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
-    return QUrl(QStringLiteral("image://fileicon/path/") + QString::fromLatin1(encoded));
+    // 主目录在前、额外目录按配置顺序在后；空值与重复绝对路径只保留首次出现
+    QStringList result;
+    auto appendUnique = [&result](const QString &candidate) {
+        const QString trimmed = candidate.trimmed();
+        if (!trimmed.isEmpty() && !result.contains(trimmed))
+            result.append(trimmed);
+    };
+    appendUnique(path);
+    for (const QString &extra : extraPaths)
+        appendUnique(extra);
+    return result;
 }
 
 QStringList normalizedFolderExtensions(const QString &raw)
@@ -84,14 +92,17 @@ QStringList normalizedFolderExtensions(const QString &raw)
 
 QJsonObject folderFilterToJson(const DesktopLayout::FolderFilter &filter)
 {
+    // 仅写出非默认字段：扩展名列表恒写（filter 非默认时至少有一项非默认），recursive 仅在开启时写
     QJsonObject object;
     object.insert(QStringLiteral("extensions"), QJsonArray::fromStringList(filter.extensions));
+    if (filter.recursive)
+        object.insert(QStringLiteral("recursive"), true);
     return object;
 }
 
 DesktopLayout::FolderFilter folderFilterFromJson(const QJsonObject &object)
 {
-    // 容错读取：仅解析扩展名；缺省或非法字段回退默认过滤，旧版日期/大小字段忽略
+    // 容错读取：解析扩展名与递归开关；缺省或非法字段回退默认过滤，旧版日期/大小字段忽略
     DesktopLayout::FolderFilter filter;
     const QJsonValue extensionsValue = object.value(QStringLiteral("extensions"));
     QStringList rawExtensions;
@@ -103,13 +114,43 @@ DesktopLayout::FolderFilter folderFilterFromJson(const QJsonObject &object)
                                                          Qt::SkipEmptyParts);
     }
     filter.extensions = normalizedFolderExtensions(rawExtensions.join(QLatin1Char(',')));
+    filter.recursive = object.value(QStringLiteral("recursive")).toBool(false);
     return filter;
 }
 
-QString folderFilterKey(const QString &path, const DesktopLayout::FolderFilter &filter)
+QStringList folderPathsFromJson(const QJsonObject &object, const QString &path)
 {
-    // 缓存键包含路径与过滤类型；只有设置变更时才清空缓存，不监听目录变化
-    return path + QLatin1Char('\x1f') + filter.extensions.join(QLatin1Char(','));
+    // 多目录优先读取 paths 数组（首项为主目录）；旧数据只有 path 时回退单目录
+    QStringList result;
+    const QJsonValue pathsValue = object.value(QStringLiteral("paths"));
+    if (pathsValue.isArray()) {
+        for (const QJsonValue &value : pathsValue.toArray()) {
+            const QString candidate = value.toString().trimmed();
+            if (!candidate.isEmpty() && !result.contains(candidate))
+                result.append(candidate);
+        }
+    }
+    if (result.isEmpty() && !path.isEmpty())
+        result.append(path);
+    return result;
+}
+
+QString folderFilterKey(const QString &path, const QStringList &extraPaths,
+                        const DesktopLayout::FolderFilter &filter)
+{
+    // 缓存键包含全部目录、过滤类型与递归开关；只有设置变更时才清空缓存，不监听目录变化
+    QStringList roots = allFolderPaths(path, extraPaths);
+    return roots.join(QLatin1Char('\x1f')) + QLatin1Char('\x1e')
+           + QString::number(filter.recursive ? 1 : 0) + QLatin1Char('\x1e')
+           + filter.extensions.join(QLatin1Char(','));
+}
+
+QUrl pathIconUrl(const QString &path)
+{
+    // 与 FileIconProvider 约定的路径图标地址：base64url 编码本地绝对路径
+    const QByteArray encoded =
+        path.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+    return QUrl(QStringLiteral("image://fileicon/path/") + QString::fromLatin1(encoded));
 }
 
 bool folderEntryMatches(const QFileInfo &fileInfo, const DesktopLayout::FolderFilter &filter)
@@ -258,16 +299,16 @@ QString DesktopLayout::defaultFilePath()
            + QStringLiteral("/desktop.json");
 }
 
-QString DesktopLayout::defaultPluginDirectory()
+QString DesktopLayout::defaultTemplateDirectory()
 {
-    // 优先可执行文件同级 plugins/；macOS bundle 与 Linux 安装目录额外尝试固定相对路径
+    // 优先可执行文件同级 plugin-templates/；macOS bundle 与 Linux 安装目录额外尝试固定相对路径
     const QString appDir = QCoreApplication::applicationDirPath();
-    QStringList candidates{appDir + QStringLiteral("/plugins")};
+    QStringList candidates{appDir + QStringLiteral("/plugin-templates")};
 #if defined(Q_OS_MACOS)
-    candidates.append(appDir + QStringLiteral("/../PlugIns/plugins"));
-    candidates.append(appDir + QStringLiteral("/../../../plugins"));
+    candidates.append(appDir + QStringLiteral("/../PlugIns/plugin-templates"));
+    candidates.append(appDir + QStringLiteral("/../../../plugin-templates"));
 #elif defined(Q_OS_LINUX)
-    candidates.append(appDir + QStringLiteral("/../lib/teakdesk/plugins"));
+    candidates.append(appDir + QStringLiteral("/../lib/teakdesk/plugin-templates"));
 #endif
     for (const QString &candidate : candidates) {
         const QDir dir(candidate);
@@ -277,11 +318,22 @@ QString DesktopLayout::defaultPluginDirectory()
     return QDir(candidates.first()).absolutePath();
 }
 
-DesktopLayout::DesktopLayout(const QString &filePath, const QString &pluginsDirectory,
-                             QObject *parent)
+QString DesktopLayout::defaultUserPluginDirectory()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+           + QStringLiteral("/plugins");
+}
+
+DesktopLayout::DesktopLayout(const QString &filePath, const QString &templateDirectory,
+                             const QString &userPluginDirectory, QObject *parent)
     : QAbstractListModel(parent)
     , m_filePath(filePath)
-    , m_registry(std::make_unique<PluginRegistry>(pluginsDirectory))
+    , m_registry(std::make_unique<PluginRegistry>(
+          templateDirectory,
+          // 未显式指定用户插件目录时落在 desktop.json 同级 plugins/，保证测试目录隔离
+          userPluginDirectory.isEmpty()
+              ? QFileInfo(filePath).absoluteDir().absoluteFilePath(QStringLiteral("plugins"))
+              : userPluginDirectory))
 {
     s_instance = this;
     load();
@@ -308,8 +360,10 @@ QVariant DesktopLayout::data(const QModelIndex &index, int role) const
     switch (role) {
     case PluginIdRole:
         return item.pluginId;
+    case InstanceIdRole:
+        return item.instanceId;
     case PluginNameRole:
-        return displayNameFor(item.pluginId, item.path);
+        return displayNameFor(item.instanceId, item.pluginId, item.path);
     case PosXRole:
         return item.x;
     case PosYRole:
@@ -319,12 +373,12 @@ QVariant DesktopLayout::data(const QModelIndex &index, int role) const
     case ItemHeightRole:
         return effectiveHeight(item);
     case ResizableRole: {
-        const PluginRegistry::PluginInfo *info = m_registry->pluginInfo(item.pluginId);
+        const PluginRegistry::PluginInfo *info = infoFor(item.instanceId, item.pluginId);
         return info && info->resizable;
     }
     case WidgetSourceRole: {
-        if (TeakDeskPlugin *plugin = m_registry->loadedPlugin(item.pluginId))
-            return plugin->widgetSource();
+        if (const PluginRegistry::PluginInfo *info = infoFor(item.instanceId, item.pluginId))
+            return info->widgetSource();
         return QUrl();
     }
     case IsContainerRole:
@@ -334,13 +388,13 @@ QVariant DesktopLayout::data(const QModelIndex &index, int role) const
     case CollapsedRole:
         return item.collapsed;
     case TitleBarVisibleRole:
-        return titleBarVisibleFor(item.pluginId, item.width, item.height);
+        return titleBarVisibleFor(item.instanceId, item.pluginId, item.width, item.height);
     case BackgroundVisibleRole:
-        return backgroundVisibleFor(item.pluginId);
+        return backgroundVisibleFor(item.instanceId, item.pluginId);
     case IconSourceRole:
-        return iconSourceFor(item.pluginId, item.path);
+        return iconSourceFor(item.instanceId, item.pluginId, item.path);
     case FolderEntriesRole:
-        return folderEntriesFor(item.pluginId, item.path, item.filter);
+        return folderEntriesFor(item.pluginId, item.path, item.extraPaths, item.filter);
     default:
         return {};
     }
@@ -350,6 +404,7 @@ QHash<int, QByteArray> DesktopLayout::roleNames() const
 {
     return {
         {PluginIdRole, QByteArrayLiteral("pluginId")},
+        {InstanceIdRole, QByteArrayLiteral("instanceId")},
         {PluginNameRole, QByteArrayLiteral("pluginName")},
         {PosXRole, QByteArrayLiteral("posX")},
         {PosYRole, QByteArrayLiteral("posY")},
@@ -369,10 +424,10 @@ QHash<int, QByteArray> DesktopLayout::roleNames() const
 
 QVariantList DesktopLayout::availablePlugins() const
 {
-    // 市场列表只暴露可添加的普通插件：容器仅自动创建，文件与文件夹插件仅由外部拖入创建，均不进入市场；
-    // 名称/描述走翻译上下文，尺寸供前端展示
+    // 打开市场时刷新模板列表；市场只暴露可添加的普通模板：容器仅自动创建，文件与文件夹仅由外部拖入创建
+    m_registry->refreshTemplates();
     QVariantList result;
-    const QList<PluginRegistry::PluginInfo> plugins = m_registry->plugins();
+    const QList<PluginRegistry::PluginInfo> plugins = m_registry->templates();
     for (const PluginRegistry::PluginInfo &info : plugins) {
         if (info.isContainer || info.id == QStringLiteral("file")
             || info.id == QStringLiteral("folder"))
@@ -395,10 +450,23 @@ QVariantList DesktopLayout::availablePlugins() const
 
 void DesktopLayout::addPlugin(const QString &pluginId)
 {
-    // 容器插件只能由拖拽自动创建，市场/外部调用 addPlugin("container") 必须拒绝且不写盘
-    const PluginRegistry::PluginInfo *info = m_registry->pluginInfo(pluginId);
-    if (!info || info->isContainer || !m_registry->load(pluginId))
+    // 容器模板只能由拖拽自动创建，市场/外部调用 addPlugin("container") 必须拒绝且不复制模板；
+    // 文件/文件夹为内置插件，不复制实例目录，instanceId 保持为空
+    const PluginRegistry::PluginInfo *baseInfo = baseInfoFor(pluginId);
+    if (!baseInfo || baseInfo->isContainer)
         return;
+    QString instanceId;
+    if (!baseInfo->isBuiltin) {
+        instanceId = m_registry->installInstance(pluginId);
+        if (instanceId.isEmpty())
+            return;
+    }
+    const PluginRegistry::PluginInfo *info = infoFor(instanceId, pluginId);
+    if (!info) {
+        if (!instanceId.isEmpty())
+            m_registry->removeInstance(instanceId);
+        return;
+    }
 
     // 按两列 × 四行网格放置，超出后循环复用网格位置
     const int count = static_cast<int>(m_items.size());
@@ -407,6 +475,7 @@ void DesktopLayout::addPlugin(const QString &pluginId)
 
     Item item;
     item.pluginId = pluginId;
+    item.instanceId = instanceId;
     item.x = kDefaultInset + column * kDefaultColumnStep;
     item.y = kDefaultInset + row * kDefaultRowStep;
     item.width = info->width;
@@ -451,12 +520,26 @@ int DesktopLayout::dropUrls(const QVariantList &urls, qreal dropX, qreal dropY,
         else
             continue;
 
-        const PluginRegistry::PluginInfo *pluginInfo = m_registry->pluginInfo(pluginId);
-        if (!pluginInfo || pluginInfo->isContainer || !m_registry->load(pluginId))
+        // 文件/文件夹是内置插件，无需复制模板实例
+        const PluginRegistry::PluginInfo *baseInfo = baseInfoFor(pluginId);
+        if (!baseInfo || baseInfo->isContainer)
             continue;
+        QString instanceId;
+        if (!baseInfo->isBuiltin) {
+            instanceId = m_registry->installInstance(pluginId);
+            if (instanceId.isEmpty())
+                continue;
+        }
+        const PluginRegistry::PluginInfo *pluginInfo = infoFor(instanceId, pluginId);
+        if (!pluginInfo) {
+            if (!instanceId.isEmpty())
+                m_registry->removeInstance(instanceId);
+            continue;
+        }
 
         Item item;
         item.pluginId = pluginId;
+        item.instanceId = instanceId;
         item.path = fileInfo.absoluteFilePath();
         item.width = pluginInfo->width;
         item.height = pluginInfo->height;
@@ -534,7 +617,7 @@ void DesktopLayout::setCollapsed(int row, bool collapsed)
     Item &item = m_items[row];
     // 不显示标题栏的插件（如文件、紧凑态文件夹）不可折叠，忽略请求
     if (item.collapsed == collapsed
-        || !titleBarVisibleFor(item.pluginId, item.width, item.height))
+        || !titleBarVisibleFor(item.instanceId, item.pluginId, item.width, item.height))
         return;
     item.collapsed = collapsed;
     const QModelIndex changed = index(row, 0);
@@ -553,7 +636,7 @@ void DesktopLayout::setChildCollapsed(int containerRow, int childIndex, bool col
     Child &child = container.children[childIndex];
     // 子项规则与顶层一致；折叠只改有效高度，容器需重新自动换行
     if (child.collapsed == collapsed
-        || !titleBarVisibleFor(child.pluginId, child.width, child.height))
+        || !titleBarVisibleFor(child.instanceId, child.pluginId, child.width, child.height))
         return;
     child.collapsed = collapsed;
     relayout(container);
@@ -620,8 +703,9 @@ void DesktopLayout::finishItemDrop(int row, qreal viewportWidth, qreal viewportH
                 hasDragOrigin);
 
     const auto sameItem = [](const Item &a, const Item &b) {
-        if (a.pluginId != b.pluginId || a.path != b.path || a.filter != b.filter
-            || a.x != b.x || a.y != b.y || a.width != b.width || a.height != b.height
+        if (a.pluginId != b.pluginId || a.instanceId != b.instanceId || a.path != b.path
+            || a.extraPaths != b.extraPaths || a.filter != b.filter || a.x != b.x
+            || a.y != b.y || a.width != b.width || a.height != b.height
             || a.collapsed != b.collapsed)
             return false;
         if (a.children.size() != b.children.size())
@@ -629,8 +713,9 @@ void DesktopLayout::finishItemDrop(int row, qreal viewportWidth, qreal viewportH
         for (int i = 0; i < a.children.size(); ++i) {
             const Child &ca = a.children.at(i);
             const Child &cb = b.children.at(i);
-            if (ca.pluginId != cb.pluginId || ca.path != cb.path || ca.filter != cb.filter
-                || ca.width != cb.width || ca.height != cb.height
+            if (ca.pluginId != cb.pluginId || ca.instanceId != cb.instanceId
+                || ca.path != cb.path || ca.extraPaths != cb.extraPaths
+                || ca.filter != cb.filter || ca.width != cb.width || ca.height != cb.height
                 || ca.collapsed != cb.collapsed)
                 return false;
         }
@@ -670,7 +755,7 @@ void DesktopLayout::finishChildDrag(int containerRow, int childIndex, qreal drop
 
     const Item &container = m_items.at(containerRow);
     const Child child = container.children.at(childIndex);
-    const PluginRegistry::PluginInfo *childInfo = m_registry->pluginInfo(child.pluginId);
+    const PluginRegistry::PluginInfo *childInfo = infoFor(child.instanceId, child.pluginId);
     if (!childInfo || childInfo->isContainer)
         return;
 
@@ -726,12 +811,15 @@ void DesktopLayout::finishChildDrag(int containerRow, int childIndex, qreal drop
 
     Item item;
     item.pluginId = child.pluginId;
+    item.instanceId = child.instanceId;
     item.path = child.path;
+    item.extraPaths = child.extraPaths;
     item.filter = child.filter;
     item.width = child.width;
     item.height = child.height;
     item.collapsed = child.collapsed
-                     && titleBarVisibleFor(child.pluginId, child.width, child.height);
+                     && titleBarVisibleFor(child.instanceId, child.pluginId, child.width,
+                                           child.height);
     item.x = dropX;
     item.y = dropY;
     QRectF dropped = DesktopPlacement::clampToViewport(itemRect(item), viewport,
@@ -801,10 +889,11 @@ QVariantMap DesktopLayout::resizeItem(int row, qreal startX, qreal startY, qreal
         return rectToMap(currentRect());
 
     const Item &current = m_items.at(row);
-    const PluginRegistry::PluginInfo *info = m_registry->pluginInfo(current.pluginId);
+    const PluginRegistry::PluginInfo *info = infoFor(current.instanceId, current.pluginId);
     if (!info || !info->resizable || info->isContainer
         || (current.collapsed
-            && titleBarVisibleFor(current.pluginId, current.width, current.height))) {
+            && titleBarVisibleFor(current.instanceId, current.pluginId, current.width,
+                                  current.height))) {
         flushCommit(commit);
         return rectToMap(currentRect());
     }
@@ -863,10 +952,10 @@ QVariantMap DesktopLayout::resizeChild(int row, int childIndex, qreal startWidth
     };
 
     const Child &child = container.children.at(childIndex);
-    const PluginRegistry::PluginInfo *info = m_registry->pluginInfo(child.pluginId);
+    const PluginRegistry::PluginInfo *info = infoFor(child.instanceId, child.pluginId);
     if (!info || !info->resizable || info->isContainer
         || (child.collapsed
-            && titleBarVisibleFor(child.pluginId, child.width, child.height))) {
+            && titleBarVisibleFor(child.instanceId, child.pluginId, child.width, child.height))) {
         flushCommit(commit);
         return currentRect();
     }
@@ -934,9 +1023,21 @@ QVariantMap DesktopLayout::resizeChild(int row, int childIndex, qreal startWidth
     return childRectMap(container, childIndex);
 }
 
-QStringList DesktopLayout::loadedPluginIds() const
+QStringList DesktopLayout::activePluginIds() const
 {
-    return m_registry->loadedPluginIds();
+    // 当前桌面实际引用的模板 id 集合（顶层与容器子项去重），用于测试与状态核对
+    QStringList ids;
+    const auto append = [&ids](const QString &pluginId) {
+        if (!pluginId.isEmpty() && !ids.contains(pluginId))
+            ids.append(pluginId);
+    };
+    for (const Item &item : m_items) {
+        append(item.pluginId);
+        for (const Child &child : item.children)
+            append(child.pluginId);
+    }
+    ids.sort();
+    return ids;
 }
 
 void DesktopLayout::retranslate()
@@ -950,51 +1051,70 @@ void DesktopLayout::retranslate()
     emit availablePluginsChanged();
 }
 
+const PluginRegistry::PluginInfo *DesktopLayout::baseInfoFor(const QString &pluginId) const
+{
+    // 内置插件（file / folder）优先于模板；普通插件查模板目录
+    if (const PluginRegistry::PluginInfo *info = m_registry->builtinInfo(pluginId))
+        return info;
+    return m_registry->templateInfo(pluginId);
+}
+
+const PluginRegistry::PluginInfo *DesktopLayout::infoFor(const QString &instanceId,
+                                                         const QString &pluginId) const
+{
+    // 能力查询优先使用实例清单（实例可独立更新脚本/资源），无实例时回退内置插件/模板
+    if (!instanceId.isEmpty()) {
+        if (const PluginRegistry::PluginInfo *info = m_registry->instanceInfo(instanceId))
+            return info;
+    }
+    return baseInfoFor(pluginId);
+}
+
 const PluginRegistry::PluginInfo *DesktopLayout::containerPluginInfo() const
 {
     if (const PluginRegistry::PluginInfo *info =
-            m_registry->pluginInfo(QStringLiteral("container"));
+            m_registry->templateInfo(QStringLiteral("container"));
         info && info->isContainer)
         return info;
-    const QList<PluginRegistry::PluginInfo> plugins = m_registry->plugins();
+    const QList<PluginRegistry::PluginInfo> plugins = m_registry->templates();
     for (const PluginRegistry::PluginInfo &info : plugins) {
         if (info.isContainer)
-            return m_registry->pluginInfo(info.id);
+            return m_registry->templateInfo(info.id);
     }
     return nullptr;
 }
 
 bool DesktopLayout::isContainer(const Item &item) const
 {
-    const PluginRegistry::PluginInfo *info = m_registry->pluginInfo(item.pluginId);
+    const PluginRegistry::PluginInfo *info = infoFor(item.instanceId, item.pluginId);
     return info && info->isContainer;
 }
 
-bool DesktopLayout::titleBarVisibleFor(const QString &pluginId, qreal width, qreal height) const
+bool DesktopLayout::titleBarVisibleFor(const QString &instanceId, const QString &pluginId,
+                                       qreal width, qreal height) const
 {
-    if (TeakDeskPlugin *plugin = m_registry->loadedPlugin(pluginId))
-        return plugin->titleBarVisible(width, height);
-    return true;
+    const PluginRegistry::PluginInfo *info = infoFor(instanceId, pluginId);
+    return info ? info->titleBarVisible(width, height) : true;
 }
 
-bool DesktopLayout::backgroundVisibleFor(const QString &pluginId) const
+bool DesktopLayout::backgroundVisibleFor(const QString &instanceId,
+                                         const QString &pluginId) const
 {
-    if (TeakDeskPlugin *plugin = m_registry->loadedPlugin(pluginId))
-        return plugin->backgroundVisible();
-    return true;
+    const PluginRegistry::PluginInfo *info = infoFor(instanceId, pluginId);
+    return info ? info->backgroundVisible : true;
 }
 
-bool DesktopLayout::usesFileIconFor(const QString &pluginId) const
+bool DesktopLayout::usesFileIconFor(const QString &instanceId, const QString &pluginId) const
 {
-    if (TeakDeskPlugin *plugin = m_registry->loadedPlugin(pluginId))
-        return plugin->usesFileIcon();
-    return false;
+    const PluginRegistry::PluginInfo *info = infoFor(instanceId, pluginId);
+    return info ? info->usesFileIcon : false;
 }
 
-QUrl DesktopLayout::iconSourceFor(const QString &pluginId, const QString &path) const
+QUrl DesktopLayout::iconSourceFor(const QString &instanceId, const QString &pluginId,
+                                  const QString &path) const
 {
-    // 仅按插件能力声明生成图标地址；宿主 QML 只消费该 URL，不自行拼装 image://fileicon
-    if (!usesFileIconFor(pluginId))
+    // 仅按清单能力声明生成图标地址；宿主 QML 只消费该 URL，不自行拼装 image://fileicon
+    if (!usesFileIconFor(instanceId, pluginId))
         return QUrl();
     if (path.isEmpty())
         return QUrl(QStringLiteral("image://fileicon/generic/") + pluginId);
@@ -1008,7 +1128,7 @@ void DesktopLayout::relayout(Item &item) const
     if (!isContainer(item))
         return;
 
-    const PluginRegistry::PluginInfo *info = m_registry->pluginInfo(item.pluginId);
+    const PluginRegistry::PluginInfo *info = infoFor(item.instanceId, item.pluginId);
     const qreal defaultWidth = info && info->width > 0.0 ? info->width : kDefaultContainerWidth;
     const qreal defaultHeight =
         info && info->height > 0.0 ? info->height : kDefaultContainerHeight;
@@ -1046,14 +1166,17 @@ DesktopLayout::Item DesktopLayout::dissolveContainer(const Item &container) cons
     const Child &child = container.children.first();
     Item item;
     item.pluginId = child.pluginId;
+    item.instanceId = child.instanceId;
     item.path = child.path;
+    item.extraPaths = child.extraPaths;
     item.x = container.x;
     item.y = container.y;
     item.width = child.width;
     item.height = child.height;
     item.filter = child.filter;
     item.collapsed = child.collapsed
-                     && titleBarVisibleFor(child.pluginId, child.width, child.height);
+                     && titleBarVisibleFor(child.instanceId, child.pluginId, child.width,
+                                           child.height);
     return item;
 }
 
@@ -1090,13 +1213,15 @@ QVariantList DesktopLayout::childrenData(const Item &item) const
     result.reserve(item.children.size());
     for (int i = 0; i < item.children.size(); ++i) {
         const Child &child = item.children.at(i);
-        const PluginRegistry::PluginInfo *info = m_registry->pluginInfo(child.pluginId);
+        const PluginRegistry::PluginInfo *info = infoFor(child.instanceId, child.pluginId);
         const QPointF pos = i < item.childPositions.size()
                                 ? item.childPositions.at(i)
                                 : QPointF(kContainerPadding, kPluginHeader + kContainerPadding);
         QVariantMap map{
             {QStringLiteral("pluginId"), child.pluginId},
-            {QStringLiteral("pluginName"), displayNameFor(child.pluginId, child.path)},
+            {QStringLiteral("instanceId"), child.instanceId},
+            {QStringLiteral("pluginName"),
+             displayNameFor(child.instanceId, child.pluginId, child.path)},
             {QStringLiteral("x"), pos.x()},
             {QStringLiteral("y"), pos.y()},
             {QStringLiteral("width"), child.width},
@@ -1104,50 +1229,89 @@ QVariantList DesktopLayout::childrenData(const Item &item) const
             {QStringLiteral("resizable"), info && info->resizable},
             {QStringLiteral("collapsed"), child.collapsed},
             {QStringLiteral("titleBarVisible"),
-             titleBarVisibleFor(child.pluginId, child.width, child.height)},
-            {QStringLiteral("backgroundVisible"), backgroundVisibleFor(child.pluginId)},
+             titleBarVisibleFor(child.instanceId, child.pluginId, child.width, child.height)},
+            {QStringLiteral("backgroundVisible"),
+             backgroundVisibleFor(child.instanceId, child.pluginId)},
             // 以字符串传递：空 QUrl 在 QML 嵌套结构里可能被当作 undefined，导致容器 ListModel 角色缺失
-            {QStringLiteral("iconSource"), iconSourceFor(child.pluginId, child.path).toString()},
+            {QStringLiteral("iconSource"),
+             iconSourceFor(child.instanceId, child.pluginId, child.path).toString()},
             {QStringLiteral("folderEntries"),
-             folderEntriesFor(child.pluginId, child.path, child.filter)},
+             folderEntriesFor(child.pluginId, child.path, child.extraPaths, child.filter)},
         };
-        if (TeakDeskPlugin *plugin = m_registry->loadedPlugin(child.pluginId))
-            map.insert(QStringLiteral("widgetSource"), plugin->widgetSource());
-        else
-            map.insert(QStringLiteral("widgetSource"), QUrl());
+        map.insert(QStringLiteral("widgetSource"), info ? info->widgetSource() : QUrl());
         result.append(map);
     }
     return result;
 }
 
 QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QString &path,
+                                              const QStringList &extraPaths,
                                               const FolderFilter &filter) const
 {
-    // 文件夹列表条目：只读目录元数据（不递归/不读内容/不含隐藏文件），按过滤条件筛选并缓存；
-    // 缓存仅在文件夹设置变更时清空，不监听目录变化，避免轮询与额外 CPU 占用
-    if (pluginId != QStringLiteral("folder") || path.isEmpty())
+    // 文件夹列表条目：只读目录元数据（不读取文件内容），按绑定目录顺序深度优先枚举；
+    // 子文件夹始终显示且不受扩展名过滤影响；递归时跳过隐藏项与符号链接目录，并用规范目录路径防循环；
+    // 绝对路径去重、总量上限 100 项；结果按全部目录+过滤条件缓存，仅在设置变更时清空
+    if (pluginId != QStringLiteral("folder"))
         return {};
-    const QString key = folderFilterKey(path, filter);
+    const QStringList roots = allFolderPaths(path, extraPaths);
+    if (roots.isEmpty())
+        return {};
+    const QString key = folderFilterKey(path, extraPaths, filter);
     const auto cached = m_folderEntriesCache.constFind(key);
     if (cached != m_folderEntriesCache.constEnd())
         return cached.value();
 
     QVariantList entries;
-    const QFileInfo dirInfo(path);
-    if (dirInfo.exists() && dirInfo.isDir()) {
-        const QFileInfoList files = QDir(path).entryInfoList(
-            QDir::Files | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
-        for (const QFileInfo &fileInfo : files) {
-            if (fileInfo.isHidden() || !folderEntryMatches(fileInfo, filter))
-                continue;
-            entries.append(QVariantMap{
-                {QStringLiteral("name"), fileInfo.fileName()},
-                {QStringLiteral("iconSource"),
-                 pathIconUrl(fileInfo.absoluteFilePath()).toString()},
-            });
+    QStringList seenEntries;
+    QSet<QString> visitedDirs;
+    const auto appendEntry = [&entries, &seenEntries](const QFileInfo &info) {
+        const QString absolutePath = info.absoluteFilePath();
+        if (seenEntries.contains(absolutePath))
+            return;
+        seenEntries.append(absolutePath);
+        entries.append(QVariantMap{
+            {QStringLiteral("name"), info.fileName()},
+            {QStringLiteral("iconSource"), pathIconUrl(absolutePath).toString()},
+        });
+    };
+
+    std::function<void(const QString &)> walk = [&](const QString &dirPath) {
+        if (entries.size() >= kMaxFolderEntries)
+            return;
+        const QFileInfo dirInfo(dirPath);
+        if (!dirInfo.exists() || !dirInfo.isDir())
+            return;
+        // 规范路径去重：多目录互为父子或重复绑定同一目录时避免重复遍历/循环
+        const QString canonical = dirInfo.canonicalFilePath();
+        const QString dirKey = canonical.isEmpty() ? dirInfo.absoluteFilePath() : canonical;
+        if (visitedDirs.contains(dirKey))
+            return;
+        visitedDirs.insert(dirKey);
+
+        const QFileInfoList children = QDir(dirPath).entryInfoList(
+            QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+        for (const QFileInfo &child : children) {
             if (entries.size() >= kMaxFolderEntries)
-                break;
+                return;
+            if (child.isHidden())
+                continue;
+            if (child.isDir()) {
+                // 符号链接目录可能指向祖先或外部目录，直接跳过避免循环与越界遍历
+                if (child.isSymLink())
+                    continue;
+                appendEntry(child);
+                if (filter.recursive)
+                    walk(child.absoluteFilePath());
+            } else if (child.isFile()) {
+                if (folderEntryMatches(child, filter))
+                    appendEntry(child);
+            }
         }
+    };
+    for (const QString &root : roots) {
+        if (entries.size() >= kMaxFolderEntries)
+            break;
+        walk(root);
     }
     m_folderEntriesCache.insert(key, entries);
     return entries;
@@ -1155,16 +1319,19 @@ QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QStr
 
 QVariantMap DesktopLayout::folderSettingsData(int row, int childIndex) const
 {
-    // 编辑已有文件夹时回填绑定路径与逗号连接的扩展名；无过滤时为空
+    // 编辑已有文件夹时回填全部绑定目录（paths）、逗号连接的扩展名与递归开关
     QVariantMap data{
         {QStringLiteral("path"), QString()},
+        {QStringLiteral("paths"), QVariantList()},
         {QStringLiteral("extensions"), QString()},
+        {QStringLiteral("recursive"), false},
     };
     if (row < 0 || row >= m_items.size())
         return data;
 
     const Item &item = m_items.at(row);
     const QString *path = nullptr;
+    const QStringList *extraPaths = nullptr;
     const FolderFilter *filter = nullptr;
     if (childIndex >= 0) {
         if (!isContainer(item) || childIndex >= item.children.size())
@@ -1173,42 +1340,85 @@ QVariantMap DesktopLayout::folderSettingsData(int row, int childIndex) const
         if (child.pluginId != QStringLiteral("folder"))
             return data;
         path = &child.path;
+        extraPaths = &child.extraPaths;
         filter = &child.filter;
     } else {
         if (item.pluginId != QStringLiteral("folder"))
             return data;
         path = &item.path;
+        extraPaths = &item.extraPaths;
         filter = &item.filter;
     }
 
-    data.insert(QStringLiteral("path"), *path);
+    const QStringList allPaths = allFolderPaths(*path, *extraPaths);
+    QVariantList pathList;
+    pathList.reserve(allPaths.size());
+    for (const QString &dirPath : allPaths)
+        pathList.append(dirPath);
+    data.insert(QStringLiteral("path"), allPaths.isEmpty() ? QString() : allPaths.first());
+    data.insert(QStringLiteral("paths"), pathList);
     data.insert(QStringLiteral("extensions"), filter->extensions.join(QStringLiteral(", ")));
+    data.insert(QStringLiteral("recursive"), filter->recursive);
     return data;
 }
 
 QVariantMap DesktopLayout::applyFolderSettings(int row, int childIndex,
                                                const QVariantMap &settings)
 {
-    // 仅修改已有文件夹：校验路径与目标；全部通过后才修改模型，失败不写盘不改变现有设置
-    const QString rawPath = settings.value(QStringLiteral("path")).toString().trimmed();
-    QString localPath = rawPath;
-    if (localPath.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
-        const QUrl url(localPath);
-        if (url.isLocalFile())
-            localPath = url.toLocalFile();
+    // 仅修改已有文件夹：校验目录列表（paths，兼容旧单 path）、过滤类型与递归开关；
+    // 全部目录必须存在且为目录，按绝对路径去重（首项为主目录），全部通过后才修改模型并写盘
+    QStringList candidates;
+    const QVariant pathsValue = settings.value(QStringLiteral("paths"));
+    if (pathsValue.isValid() && !pathsValue.isNull()) {
+        const auto appendCandidate = [&candidates](const QVariant &value) {
+            const QString token = value.toString().trimmed();
+            if (!token.isEmpty())
+                candidates.append(token);
+        };
+        if (pathsValue.typeId() == QMetaType::QVariantList) {
+            for (const QVariant &value : pathsValue.toList())
+                appendCandidate(value);
+        } else if (pathsValue.typeId() == QMetaType::QStringList) {
+            for (const QString &value : pathsValue.toStringList())
+                appendCandidate(value);
+        } else {
+            appendCandidate(pathsValue);
+        }
+    } else {
+        const QString token = settings.value(QStringLiteral("path")).toString().trimmed();
+        if (!token.isEmpty())
+            candidates.append(token);
     }
-    if (localPath.isEmpty()) {
+    if (candidates.isEmpty()) {
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("error"), tr("Please choose a folder.")}};
     }
-    const QFileInfo dirInfo(localPath);
-    if (!dirInfo.exists()) {
-        return {{QStringLiteral("ok"), false},
-                {QStringLiteral("error"), tr("The selected folder does not exist.")}};
-    }
-    if (!dirInfo.isDir()) {
-        return {{QStringLiteral("ok"), false},
-                {QStringLiteral("error"), tr("The selected path is not a folder.")}};
+
+    QStringList normalizedPaths;
+    QSet<QString> seenPaths;
+    for (QString localPath : candidates) {
+        localPath = localPath.trimmed();
+        if (localPath.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
+            const QUrl url(localPath);
+            if (url.isLocalFile())
+                localPath = url.toLocalFile();
+        }
+        const QFileInfo dirInfo(localPath);
+        if (!dirInfo.exists()) {
+            return {{QStringLiteral("ok"), false},
+                    {QStringLiteral("error"), tr("The selected folder does not exist.")}};
+        }
+        if (!dirInfo.isDir()) {
+            return {{QStringLiteral("ok"), false},
+                    {QStringLiteral("error"), tr("The selected path is not a folder.")}};
+        }
+        const QString absolutePath = dirInfo.absoluteFilePath();
+        const QString canonical = dirInfo.canonicalFilePath();
+        const QString key = canonical.isEmpty() ? QDir::cleanPath(absolutePath) : canonical;
+        if (seenPaths.contains(key))
+            continue;
+        seenPaths.insert(key);
+        normalizedPaths.append(absolutePath);
     }
 
     FolderFilter filter;
@@ -1221,6 +1431,7 @@ QVariantMap DesktopLayout::applyFolderSettings(int row, int childIndex,
     } else {
         filter.extensions = normalizedFolderExtensions(extensionsValue.toString());
     }
+    filter.recursive = settings.value(QStringLiteral("recursive")).toBool();
 
     if (row < 0 || row >= m_items.size()) {
         return {{QStringLiteral("ok"), false},
@@ -1238,16 +1449,19 @@ QVariantMap DesktopLayout::applyFolderSettings(int row, int childIndex,
                 {QStringLiteral("error"), tr("The folder settings target is unavailable.")}};
     }
 
-    const QString normalizedPath = dirInfo.absoluteFilePath();
+    const QString primaryPath = normalizedPaths.first();
+    const QStringList extraPaths = normalizedPaths.mid(1);
     QList<Item> working = m_items;
     if (childIndex >= 0) {
-        // 容器子项：更新路径/过滤并重排容器，通过 ChildrenRole 原地刷新子项不重建容器 delegate
+        // 容器子项：更新目录/过滤并重排容器，通过 ChildrenRole 原地刷新子项不重建容器 delegate
         Child &child = working[row].children[childIndex];
-        child.path = normalizedPath;
+        child.path = primaryPath;
+        child.extraPaths = extraPaths;
         child.filter = filter;
         relayout(working[row]);
     } else {
-        working[row].path = normalizedPath;
+        working[row].path = primaryPath;
+        working[row].extraPaths = extraPaths;
         working[row].filter = filter;
     }
     m_folderEntriesCache.clear();
@@ -1281,11 +1495,14 @@ QVariantMap DesktopLayout::childRectMap(const Item &item, int childIndex) const
 
 void DesktopLayout::applyWorking(const QList<Item> &working, bool structural)
 {
-    // 结构变化（建/吸/删容器、脱离/重排数量）走模型重置；仅位置/尺寸/顺序变化按行发 dataChanged
+    // 结构变化（建/吸/删容器、脱离/重排数量）走模型重置；仅位置/尺寸/顺序变化按行发 dataChanged；
+    // 更新后清理不再被任何条目引用的实例目录
+    const QList<Item> previous = m_items;
     if (structural || working.size() != m_items.size()) {
         beginResetModel();
         m_items = working;
         endResetModel();
+        cleanupRemovedInstances(previous, m_items);
         return;
     }
 
@@ -1293,12 +1510,13 @@ void DesktopLayout::applyWorking(const QList<Item> &working, bool structural)
         const Item &oldItem = m_items.at(i);
         const Item &newItem = working.at(i);
         QList<int> roles;
-        if (oldItem.pluginId != newItem.pluginId) {
-            roles = {PluginIdRole,       PluginNameRole,  PosXRole,
-                     PosYRole,           ItemWidthRole,   ItemHeightRole,
-                     ResizableRole,      WidgetSourceRole, IsContainerRole,
-                     ChildrenRole,       CollapsedRole,   TitleBarVisibleRole,
-                     BackgroundVisibleRole, IconSourceRole, FolderEntriesRole};
+        if (oldItem.pluginId != newItem.pluginId || oldItem.instanceId != newItem.instanceId) {
+            roles = {PluginIdRole,       InstanceIdRole,   PluginNameRole,
+                     PosXRole,           PosYRole,         ItemWidthRole,
+                     ItemHeightRole,     ResizableRole,    WidgetSourceRole,
+                     IsContainerRole,    ChildrenRole,     CollapsedRole,
+                     TitleBarVisibleRole, BackgroundVisibleRole, IconSourceRole,
+                     FolderEntriesRole};
         } else {
             if (oldItem.x != newItem.x)
                 roles.append(PosXRole);
@@ -1310,23 +1528,26 @@ void DesktopLayout::applyWorking(const QList<Item> &working, bool structural)
                 roles.append(ItemHeightRole);
             if (oldItem.collapsed != newItem.collapsed)
                 roles.append(CollapsedRole);
-            if (titleBarVisibleFor(oldItem.pluginId, oldItem.width, oldItem.height)
-                != titleBarVisibleFor(newItem.pluginId, newItem.width, newItem.height))
+            if (titleBarVisibleFor(oldItem.instanceId, oldItem.pluginId, oldItem.width,
+                                   oldItem.height)
+                != titleBarVisibleFor(newItem.instanceId, newItem.pluginId, newItem.width,
+                                      newItem.height))
                 roles.append(TitleBarVisibleRole);
             if (oldItem.path != newItem.path) {
                 roles.append(PluginNameRole);
                 roles.append(IconSourceRole);
                 roles.append(FolderEntriesRole);
             }
-            if (oldItem.filter != newItem.filter)
+            if (oldItem.extraPaths != newItem.extraPaths || oldItem.filter != newItem.filter)
                 roles.append(FolderEntriesRole);
             bool childrenDiffer = oldItem.children.size() != newItem.children.size();
             if (!childrenDiffer) {
                 for (int j = 0; j < oldItem.children.size(); ++j) {
                     const Child &a = oldItem.children.at(j);
                     const Child &b = newItem.children.at(j);
-                    if (a.pluginId != b.pluginId || a.path != b.path || a.filter != b.filter
-                        || a.width != b.width || a.height != b.height
+                    if (a.pluginId != b.pluginId || a.instanceId != b.instanceId
+                        || a.path != b.path || a.extraPaths != b.extraPaths
+                        || a.filter != b.filter || a.width != b.width || a.height != b.height
                         || a.collapsed != b.collapsed) {
                         childrenDiffer = true;
                         break;
@@ -1352,6 +1573,32 @@ void DesktopLayout::applyWorking(const QList<Item> &working, bool structural)
             emit dataChanged(changed, changed, roles);
         }
     }
+    cleanupRemovedInstances(previous, m_items);
+}
+
+QSet<QString> DesktopLayout::referencedInstanceIds(const QList<Item> &items)
+{
+    QSet<QString> ids;
+    for (const Item &item : items) {
+        if (!item.instanceId.isEmpty())
+            ids.insert(item.instanceId);
+        for (const Child &child : item.children) {
+            if (!child.instanceId.isEmpty())
+                ids.insert(child.instanceId);
+        }
+    }
+    return ids;
+}
+
+void DesktopLayout::cleanupRemovedInstances(const QList<Item> &before, const QList<Item> &after)
+{
+    // 删除条目/子项、容器析构或整体移除后，仅清理不再被任何条目引用的实例目录
+    const QSet<QString> previous = referencedInstanceIds(before);
+    const QSet<QString> current = referencedInstanceIds(after);
+    for (const QString &instanceId : previous) {
+        if (!current.contains(instanceId))
+            m_registry->removeInstance(instanceId);
+    }
 }
 
 void DesktopLayout::resolveDrop(QList<Item> &items, int movedRow, qreal viewportWidth,
@@ -1374,9 +1621,16 @@ void DesktopLayout::resolveDrop(QList<Item> &items, int movedRow, qreal viewport
             || containerRow < 0 || containerRow >= items.size())
             return containerRow;
         const Item other = items.at(absorbRow);
-        items[containerRow].children.append(
-            Child{other.pluginId, other.width, other.height, other.collapsed, other.path,
-                  other.filter});
+        Child absorbed;
+        absorbed.pluginId = other.pluginId;
+        absorbed.instanceId = other.instanceId;
+        absorbed.width = other.width;
+        absorbed.height = other.height;
+        absorbed.collapsed = other.collapsed;
+        absorbed.path = other.path;
+        absorbed.extraPaths = other.extraPaths;
+        absorbed.filter = other.filter;
+        items[containerRow].children.append(absorbed);
         relayout(items[containerRow]);
         items.removeAt(absorbRow);
         int row = containerRow;
@@ -1442,9 +1696,16 @@ void DesktopLayout::resolveDrop(QList<Item> &items, int movedRow, qreal viewport
     }
     if (containerTarget >= 0) {
         const Item moved = items.at(movedRow);
-        items[containerTarget].children.append(
-            Child{moved.pluginId, moved.width, moved.height, moved.collapsed, moved.path,
-                  moved.filter});
+        Child absorbed;
+        absorbed.pluginId = moved.pluginId;
+        absorbed.instanceId = moved.instanceId;
+        absorbed.width = moved.width;
+        absorbed.height = moved.height;
+        absorbed.collapsed = moved.collapsed;
+        absorbed.path = moved.path;
+        absorbed.extraPaths = moved.extraPaths;
+        absorbed.filter = moved.filter;
+        items[containerTarget].children.append(absorbed);
         relayout(items[containerTarget]);
         items.removeAt(movedRow);
         int containerRow = movedRow < containerTarget ? containerTarget - 1 : containerTarget;
@@ -1466,7 +1727,9 @@ void DesktopLayout::resolveDrop(QList<Item> &items, int movedRow, qreal viewport
         }
     }
     const PluginRegistry::PluginInfo *cinfo = containerPluginInfo();
-    if (standaloneTarget >= 0 && cinfo && m_registry->load(cinfo->id)) {
+    const QString containerInstanceId =
+        standaloneTarget >= 0 && cinfo ? m_registry->installInstance(cinfo->id) : QString();
+    if (standaloneTarget >= 0 && cinfo && !containerInstanceId.isEmpty()) {
         // 自动创建容器只收纳触发创建的这两个普通插件，按原顶层顺序作为子项顺序；
         // 新容器若压到其它顶层项，保持容器位置并把其它项弹开（见 resolveNewContainerOverlaps）
         const int first = qMin(movedRow, standaloneTarget);
@@ -1475,10 +1738,27 @@ void DesktopLayout::resolveDrop(QList<Item> &items, int movedRow, qreal viewport
         const Item b = items.at(second);
         Item container;
         container.pluginId = cinfo->id;
-        container.children.append(
-            Child{a.pluginId, a.width, a.height, a.collapsed, a.path, a.filter});
-        container.children.append(
-            Child{b.pluginId, b.width, b.height, b.collapsed, b.path, b.filter});
+        container.instanceId = containerInstanceId;
+        Child firstChild;
+        firstChild.pluginId = a.pluginId;
+        firstChild.instanceId = a.instanceId;
+        firstChild.width = a.width;
+        firstChild.height = a.height;
+        firstChild.collapsed = a.collapsed;
+        firstChild.path = a.path;
+        firstChild.extraPaths = a.extraPaths;
+        firstChild.filter = a.filter;
+        container.children.append(firstChild);
+        Child secondChild;
+        secondChild.pluginId = b.pluginId;
+        secondChild.instanceId = b.instanceId;
+        secondChild.width = b.width;
+        secondChild.height = b.height;
+        secondChild.collapsed = b.collapsed;
+        secondChild.path = b.path;
+        secondChild.extraPaths = b.extraPaths;
+        secondChild.filter = b.filter;
+        container.children.append(secondChild);
         const QRectF bbox = rectOf(a).united(rectOf(b));
         container.x = bbox.x();
         container.y = bbox.y();
@@ -1653,16 +1933,18 @@ void DesktopLayout::flushCommit(bool commit)
     }
 }
 
-QString DesktopLayout::displayNameFor(const QString &pluginId, const QString &path) const
+QString DesktopLayout::displayNameFor(const QString &instanceId, const QString &pluginId,
+                                      const QString &path) const
 {
-    // 带本地路径的文件/文件夹插件显示真实名称（路径失效也保留原名称），其余回退插件本地化名称
-    if (!path.isEmpty() && usesFileIconFor(pluginId)) {
+    // 带本地路径的文件/文件夹插件显示真实名称（路径失效也保留原名称），其余使用清单本地化名称
+    if (!path.isEmpty() && usesFileIconFor(instanceId, pluginId)) {
         const QString fileName = QFileInfo(path).fileName();
         if (!fileName.isEmpty())
             return fileName;
     }
-    if (TeakDeskPlugin *plugin = m_registry->loadedPlugin(pluginId))
-        return plugin->displayName();
+    const QString instanceName = m_registry->localizedInstanceName(instanceId);
+    if (!instanceName.isEmpty())
+        return instanceName;
     return m_registry->localizedName(pluginId);
 }
 
@@ -1676,13 +1958,14 @@ QVariantMap DesktopLayout::rectToMap(const QRectF &rect)
     };
 }
 
-qreal DesktopLayout::cardLabelExtraHeight(const QString &pluginId, const QString &path,
-                                          qreal width, qreal height) const
+qreal DesktopLayout::cardLabelExtraHeight(const QString &instanceId, const QString &pluginId,
+                                          const QString &path, qreal width, qreal height) const
 {
     // 仅文件/文件夹图标卡片态（无标题栏）展示名称换行；文件夹进入列表态后名称在标题栏，不参与增高
-    if (!usesFileIconFor(pluginId) || titleBarVisibleFor(pluginId, width, height))
+    if (!usesFileIconFor(instanceId, pluginId)
+        || titleBarVisibleFor(instanceId, pluginId, width, height))
         return 0.0;
-    const QString name = displayNameFor(pluginId, path);
+    const QString name = displayNameFor(instanceId, pluginId, path);
     const QString key = name + QLatin1Char('\x1f') + QString::number(width);
     const auto cached = m_labelExtraCache.constFind(key);
     if (cached != m_labelExtraCache.constEnd())
@@ -1695,17 +1978,22 @@ qreal DesktopLayout::cardLabelExtraHeight(const QString &pluginId, const QString
 qreal DesktopLayout::effectiveHeight(const Item &item) const
 {
     // 有效高度：折叠且显示标题栏时收缩为标题栏高度；图标卡片名称换行时向下增加额外行高（不改原始尺寸）
-    if (item.collapsed && titleBarVisibleFor(item.pluginId, item.width, item.height))
+    if (item.collapsed
+        && titleBarVisibleFor(item.instanceId, item.pluginId, item.width, item.height))
         return kPluginHeader;
-    return item.height + cardLabelExtraHeight(item.pluginId, item.path, item.width, item.height);
+    return item.height
+           + cardLabelExtraHeight(item.instanceId, item.pluginId, item.path, item.width,
+                                  item.height);
 }
 
 qreal DesktopLayout::effectiveChildHeight(const Child &child) const
 {
-    if (child.collapsed && titleBarVisibleFor(child.pluginId, child.width, child.height))
+    if (child.collapsed
+        && titleBarVisibleFor(child.instanceId, child.pluginId, child.width, child.height))
         return kPluginHeader;
     return child.height
-           + cardLabelExtraHeight(child.pluginId, child.path, child.width, child.height);
+           + cardLabelExtraHeight(child.instanceId, child.pluginId, child.path, child.width,
+                                  child.height);
 }
 
 QRectF DesktopLayout::itemRect(const Item &item) const
@@ -1715,14 +2003,68 @@ QRectF DesktopLayout::itemRect(const Item &item) const
 
 void DesktopLayout::load()
 {
-    // 加载规则：静默跳过非法/未知/缺失项；容器不足两个子项时析构为顶层；不显示标题栏的插件清除折叠标记。
+    // 加载规则：静默跳过非法/未知/缺失项；按 instanceId 查实例，旧数据缺 instanceId 时从模板安装并回写；
+    // 容器不足两个子项时析构为顶层且不创建容器实例；不显示标题栏的插件清除折叠标记。
     QFile file(m_filePath);
     if (!file.open(QIODevice::ReadOnly))
         return;
 
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    // 迁移回写调用 save() 时需先关闭读取句柄，避免 Windows 上 QSaveFile 替换同名文件失败
+    file.close();
     if (!document.isObject())
         return;
+
+    bool migrated = false;
+    // 解析条目对应的实例：内置插件不持久化 instanceId 也不复制模板；
+    // 普通插件已有 instanceId 必须存在且清单 id 与 pluginId 一致，
+    // 旧数据缺 instanceId 时复制模板生成唯一实例并记录新目录名（供失败回滚与迁移回写）
+    const auto resolveInstance = [this, &migrated](
+                                     const QJsonObject &object, const QString &pluginId,
+                                     bool allowContainer,
+                                     QString *installedInstanceId) -> const PluginRegistry::PluginInfo * {
+        if (installedInstanceId)
+            installedInstanceId->clear();
+        const PluginRegistry::PluginInfo *base = baseInfoFor(pluginId);
+        if (!base || (!allowContainer && base->isContainer))
+            return nullptr;
+        const QString instanceId = object.value(QStringLiteral("instanceId")).toString();
+        if (base->isBuiltin) {
+            if (!instanceId.isEmpty())
+                return nullptr;
+            return base;
+        }
+        if (!instanceId.isEmpty()) {
+            const PluginRegistry::PluginInfo *info = m_registry->instanceInfo(instanceId);
+            if (!info || info->id != pluginId)
+                return nullptr;
+            return info;
+        }
+        const QString installed = m_registry->installInstance(pluginId);
+        if (installed.isEmpty())
+            return nullptr;
+        const PluginRegistry::PluginInfo *info = m_registry->instanceInfo(installed);
+        if (!info) {
+            m_registry->removeInstance(installed);
+            return nullptr;
+        }
+        migrated = true;
+        if (installedInstanceId)
+            *installedInstanceId = installed;
+        return info;
+    };
+    // 容器被跳过/析构时清理其原有容器实例目录；返回是否确实移除了实例（需回写文件）
+    const auto removeExistingContainerInstance = [this](const QJsonObject &object,
+                                                        const QString &pluginId) {
+        const QString instanceId = object.value(QStringLiteral("instanceId")).toString();
+        if (instanceId.isEmpty())
+            return false;
+        const PluginRegistry::PluginInfo *info = m_registry->instanceInfo(instanceId);
+        if (!info || info->id != pluginId || !info->isContainer)
+            return false;
+        m_registry->removeInstance(instanceId);
+        return true;
+    };
 
     const QJsonArray items = document.object().value(QStringLiteral("items")).toArray();
     QList<Item> loaded;
@@ -1731,8 +2073,8 @@ void DesktopLayout::load()
             continue;
         const QJsonObject object = value.toObject();
         const QString pluginId = object.value(QStringLiteral("pluginId")).toString();
-        const PluginRegistry::PluginInfo *info = m_registry->pluginInfo(pluginId);
-        if (!info)
+        const PluginRegistry::PluginInfo *baseInfo = baseInfoFor(pluginId);
+        if (!baseInfo)
             continue;
         const QJsonValue xValue = object.value(QStringLiteral("x"));
         const QJsonValue yValue = object.value(QStringLiteral("y"));
@@ -1743,13 +2085,9 @@ void DesktopLayout::load()
         if (!qIsFinite(x) || !qIsFinite(y))
             continue;
 
-        if (info->isContainer) {
-            Item item;
-            item.pluginId = pluginId;
-            item.x = x;
-            item.y = y;
-            item.collapsed = object.value(QStringLiteral("collapsed")).toBool(false);
+        if (baseInfo->isContainer) {
             QList<Child> parsedChildren;
+            QStringList installedChildIds;
             const QJsonArray children = object.value(QStringLiteral("children")).toArray();
             for (const QJsonValue &childValue : children) {
                 if (!childValue.isObject())
@@ -1757,8 +2095,10 @@ void DesktopLayout::load()
                 const QJsonObject childObject = childValue.toObject();
                 const QString childId =
                     childObject.value(QStringLiteral("pluginId")).toString();
-                const PluginRegistry::PluginInfo *childInfo = m_registry->pluginInfo(childId);
-                if (!childInfo || childInfo->isContainer)
+                QString installedChildId;
+                const PluginRegistry::PluginInfo *childInfo =
+                    resolveInstance(childObject, childId, false, &installedChildId);
+                if (!childInfo)
                     continue;
                 qreal childWidth = childInfo->width;
                 qreal childHeight = childInfo->height;
@@ -1775,26 +2115,39 @@ void DesktopLayout::load()
                 }
                 Child child;
                 child.pluginId = childId;
+                child.instanceId = childInfo->instanceId;
                 child.width = childWidth;
                 child.height = childHeight;
                 child.collapsed = childObject.value(QStringLiteral("collapsed")).toBool(false);
+                if (!titleBarVisibleFor(child.instanceId, child.pluginId, child.width,
+                                        child.height))
+                    child.collapsed = false;
                 child.path = childObject.value(QStringLiteral("path")).toString();
-                if (childId == QStringLiteral("folder")
-                    && childObject.value(QStringLiteral("filter")).isObject()) {
-                    child.filter = folderFilterFromJson(
-                        childObject.value(QStringLiteral("filter")).toObject());
+                if (childId == QStringLiteral("folder")) {
+                    // 多目录优先读取 paths 数组（首项为主目录）；旧数据仅 path 时保持单目录
+                    const QStringList paths = folderPathsFromJson(childObject, child.path);
+                    if (!paths.isEmpty()) {
+                        child.path = paths.first();
+                        child.extraPaths = paths.mid(1);
+                    }
+                    if (childObject.value(QStringLiteral("filter")).isObject()) {
+                        child.filter = folderFilterFromJson(
+                            childObject.value(QStringLiteral("filter")).toObject());
+                    }
                 }
+                if (!installedChildId.isEmpty())
+                    installedChildIds.append(installedChildId);
                 parsedChildren.append(child);
             }
-            if (parsedChildren.isEmpty())
+            if (parsedChildren.isEmpty()) {
+                if (removeExistingContainerInstance(object, pluginId))
+                    migrated = true;
                 continue;
+            }
             if (parsedChildren.size() == 1) {
-                // 旧数据/异常数据中的单子项容器按顶层插件恢复，位置取容器原坐标，不加载容器库
-                Child &child = parsedChildren.first();
-                if (!m_registry->load(child.pluginId))
-                    continue;
-                if (!titleBarVisibleFor(child.pluginId, child.width, child.height))
-                    child.collapsed = false;
+                // 旧数据/异常数据中的单子项容器按顶层插件恢复，位置取容器原坐标，不创建容器实例
+                if (removeExistingContainerInstance(object, pluginId))
+                    migrated = true;
                 Item containerItem;
                 containerItem.pluginId = pluginId;
                 containerItem.x = x;
@@ -1803,24 +2156,34 @@ void DesktopLayout::load()
                 loaded.append(dissolveContainer(containerItem));
                 continue;
             }
-            if (!m_registry->load(pluginId))
+            QString installedContainerId;
+            const PluginRegistry::PluginInfo *containerInfo =
+                resolveInstance(object, pluginId, true, &installedContainerId);
+            if (!containerInfo) {
+                // 容器实例无效时不保留已为旧数据子项安装的实例，避免遗留孤儿目录
+                for (const QString &childInstanceId : installedChildIds)
+                    m_registry->removeInstance(childInstanceId);
                 continue;
-            for (Child child : parsedChildren) {
-                if (!m_registry->load(child.pluginId))
-                    continue;
-                if (!titleBarVisibleFor(child.pluginId, child.width, child.height))
-                    child.collapsed = false;
-                item.children.append(child);
             }
-            if (item.children.isEmpty())
-                continue;
+            Item item;
+            item.pluginId = pluginId;
+            item.instanceId = containerInfo->instanceId;
+            item.x = x;
+            item.y = y;
+            item.collapsed = object.value(QStringLiteral("collapsed")).toBool(false);
+            item.children = parsedChildren;
             relayout(item);
-            if (!titleBarVisibleFor(item.pluginId, item.width, item.height))
+            if (!titleBarVisibleFor(item.instanceId, item.pluginId, item.width, item.height))
                 item.collapsed = false;
             loaded.append(item);
             continue;
         }
 
+        QString installedInstanceId;
+        const PluginRegistry::PluginInfo *info =
+            resolveInstance(object, pluginId, false, &installedInstanceId);
+        if (!info)
+            continue;
         qreal width = info->width;
         qreal height = info->height;
         // 固定尺寸插件忽略持久化宽高，始终使用清单默认尺寸
@@ -1834,44 +2197,67 @@ void DesktopLayout::load()
                 height = clampPersistedSize(hValue.toDouble(), info->height, info->minHeight,
                                             info->maxHeight);
         }
-
-        if (!m_registry->load(pluginId))
-            continue;
         Item item;
         item.pluginId = pluginId;
+        item.instanceId = info->instanceId;
         item.path = object.value(QStringLiteral("path")).toString();
-        if (pluginId == QStringLiteral("folder")
-            && object.value(QStringLiteral("filter")).isObject()) {
-            item.filter =
-                folderFilterFromJson(object.value(QStringLiteral("filter")).toObject());
+        if (pluginId == QStringLiteral("folder")) {
+            const QStringList paths = folderPathsFromJson(object, item.path);
+            if (!paths.isEmpty()) {
+                item.path = paths.first();
+                item.extraPaths = paths.mid(1);
+            }
+            if (object.value(QStringLiteral("filter")).isObject()) {
+                item.filter =
+                    folderFilterFromJson(object.value(QStringLiteral("filter")).toObject());
+            }
         }
         item.x = x;
         item.y = y;
         item.width = width;
         item.height = height;
         item.collapsed = object.value(QStringLiteral("collapsed")).toBool(false);
-        if (!titleBarVisibleFor(pluginId, width, height))
+        if (!titleBarVisibleFor(item.instanceId, item.pluginId, width, height))
             item.collapsed = false;
         loaded.append(item);
     }
     m_items = loaded;
+    if (migrated)
+        save();
 }
 
 void DesktopLayout::save() const
 {
     // 写 version=2；容器只存 children 不存宽高（由子项推导）；collapsed 仅在插件显示标题栏且为 true 时写入
+    // 文件夹多目录时写 paths 数组（首项与 path 相同）；旧版本仅含 path，保持向后兼容
+    const auto writeFolderPaths = [](QJsonObject &object, const QString &path,
+                                     const QStringList &extraPaths) {
+        if (path.isEmpty() || extraPaths.isEmpty())
+            return;
+        QJsonArray paths;
+        paths.append(path);
+        for (const QString &extra : extraPaths)
+            paths.append(extra);
+        object.insert(QStringLiteral("paths"), paths);
+    };
     QJsonArray items;
     for (const Item &item : m_items) {
         QJsonObject object;
         object.insert(QStringLiteral("pluginId"), item.pluginId);
+        if (!item.instanceId.isEmpty())
+            object.insert(QStringLiteral("instanceId"), item.instanceId);
         object.insert(QStringLiteral("x"), item.x);
         object.insert(QStringLiteral("y"), item.y);
         // 仅文件/文件夹插件持久化本地绝对路径（真实名称与系统图标来源）；文件夹额外持久化非默认过滤条件
-        if (usesFileIconFor(item.pluginId) && !item.path.isEmpty())
+        if (usesFileIconFor(item.instanceId, item.pluginId) && !item.path.isEmpty())
             object.insert(QStringLiteral("path"), item.path);
-        if (item.pluginId == QStringLiteral("folder") && item.filter != FolderFilter{})
-            object.insert(QStringLiteral("filter"), folderFilterToJson(item.filter));
-        if (item.collapsed && titleBarVisibleFor(item.pluginId, item.width, item.height))
+        if (item.pluginId == QStringLiteral("folder")) {
+            writeFolderPaths(object, item.path, item.extraPaths);
+            if (item.filter != FolderFilter{})
+                object.insert(QStringLiteral("filter"), folderFilterToJson(item.filter));
+        }
+        if (item.collapsed
+            && titleBarVisibleFor(item.instanceId, item.pluginId, item.width, item.height))
             object.insert(QStringLiteral("collapsed"), true);
         if (isContainer(item)) {
             if (item.children.size() < 2)
@@ -1880,14 +2266,21 @@ void DesktopLayout::save() const
             for (const Child &child : item.children) {
                 QJsonObject childObject;
                 childObject.insert(QStringLiteral("pluginId"), child.pluginId);
+                if (!child.instanceId.isEmpty())
+                    childObject.insert(QStringLiteral("instanceId"), child.instanceId);
                 childObject.insert(QStringLiteral("width"), child.width);
                 childObject.insert(QStringLiteral("height"), child.height);
-                if (usesFileIconFor(child.pluginId) && !child.path.isEmpty())
+                if (usesFileIconFor(child.instanceId, child.pluginId) && !child.path.isEmpty())
                     childObject.insert(QStringLiteral("path"), child.path);
-                if (child.pluginId == QStringLiteral("folder") && child.filter != FolderFilter{})
-                    childObject.insert(QStringLiteral("filter"), folderFilterToJson(child.filter));
+                if (child.pluginId == QStringLiteral("folder")) {
+                    writeFolderPaths(childObject, child.path, child.extraPaths);
+                    if (child.filter != FolderFilter{})
+                        childObject.insert(QStringLiteral("filter"),
+                                           folderFilterToJson(child.filter));
+                }
                 if (child.collapsed
-                    && titleBarVisibleFor(child.pluginId, child.width, child.height))
+                    && titleBarVisibleFor(child.instanceId, child.pluginId, child.width,
+                                          child.height))
                     childObject.insert(QStringLiteral("collapsed"), true);
                 children.append(childObject);
             }

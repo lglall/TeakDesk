@@ -21,9 +21,9 @@
 
 namespace {
 
-QString testPluginDirectory()
+QString testTemplateDirectory()
 {
-    return QStringLiteral(TEAKDESK_TEST_PLUGIN_DIR);
+    return QStringLiteral(TEAKDESK_TEST_TEMPLATE_DIR);
 }
 
 QJsonObject readRootObject(const QString &path)
@@ -79,6 +79,20 @@ bool createTestFile(const QString &path, int size, const QDateTime &modified)
     return true;
 }
 
+QStringList entryNames(const QVariantList &entries)
+{
+    QStringList names;
+    names.reserve(entries.size());
+    for (const QVariant &entry : entries)
+        names.append(entry.toMap().value(QStringLiteral("name")).toString());
+    return names;
+}
+
+QStringList instanceDirectories(const QString &root)
+{
+    return QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+}
+
 } // namespace
 
 class TestDesktopLayout : public QObject
@@ -103,6 +117,7 @@ private slots:
     void folderSettingsAndFilterEntries();
     void folderSettingsValidation();
     void folderSettingsContainerAndPersistence();
+    void folderMultiPathMergingDedupeAndLimit();
     void moveItemOnlyPersistsOnCommit();
     void resizeItemUpdatesAndPersists();
     void resizeItemRespectsFixedAndInvalid();
@@ -127,6 +142,10 @@ private slots:
     void collapseTopLevelPersists();
     void collapseContainerAndChildren();
     void removePluginAndNormalizeContainer();
+    void instancesUniqueAndCleanedOnRemove();
+    void legacyMigrationBackfillsInstanceIds();
+    void invalidInstanceEntriesSkippedWithoutOrphans();
+    void instanceManifestOverridesTemplate();
     void retranslateNotifies();
 };
 
@@ -335,7 +354,7 @@ void TestDesktopLayout::availablePluginsScanOnly()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testPluginDirectory());
+    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testTemplateDirectory());
     const QVariantList plugins = layout.availablePlugins();
     // 市场仅展示时钟/天气：文件与文件夹仅由外部拖入创建，容器仅自动创建
     QCOMPARE(plugins.size(), 2);
@@ -368,31 +387,35 @@ void TestDesktopLayout::availablePluginsScanOnly()
         QVERIFY(id != QStringLiteral("folder"));
     }
 
-    // 仅扫描清单不应加载任何动态库；内部 addPlugin("file") 仍可用
-    QVERIFY(layout.loadedPluginIds().isEmpty());
+    // 仅扫描清单不应加载任何动态库；文件/文件夹为内置插件，addPlugin("file") 不复制实例目录
+    QVERIFY(layout.activePluginIds().isEmpty());
     layout.addPlugin(QStringLiteral("container"));
     QCOMPARE(layout.rowCount(), 0);
-    QVERIFY(layout.loadedPluginIds().isEmpty());
+    QVERIFY(layout.activePluginIds().isEmpty());
     QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("desktop.json"))));
     layout.addPlugin(QStringLiteral("file"));
     QCOMPARE(layout.rowCount(), 1);
-    QVERIFY(layout.loadedPluginIds().contains(QStringLiteral("file")));
+    QVERIFY(layout.activePluginIds().contains(QStringLiteral("file")));
+    QVERIFY(layout.data(layout.index(0, 0), DesktopLayout::InstanceIdRole).toString().isEmpty());
+    QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::WidgetSourceRole).toUrl(),
+             QUrl(QStringLiteral("qrc:/qt/qml/TeakDesk/src/ui/components/FileWidget.qml")));
+    QVERIFY(instanceDirectories(dir.filePath(QStringLiteral("plugins"))).isEmpty());
 }
 
 void TestDesktopLayout::addAndMoveItems()
 {
     QTemporaryDir dir;
-    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testPluginDirectory());
+    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 0);
 
     layout.addPlugin(QStringLiteral("clock"));
     layout.addPlugin(QStringLiteral("file"));
     layout.addPlugin(QStringLiteral("bogus"));
     QCOMPARE(layout.rowCount(), 2);
-    QCOMPARE(layout.loadedPluginIds().size(), 2);
-    QVERIFY(layout.loadedPluginIds().contains(QStringLiteral("clock")));
-    QVERIFY(layout.loadedPluginIds().contains(QStringLiteral("file")));
-    QVERIFY(!layout.loadedPluginIds().contains(QStringLiteral("weather")));
+    QCOMPARE(layout.activePluginIds().size(), 2);
+    QVERIFY(layout.activePluginIds().contains(QStringLiteral("clock")));
+    QVERIFY(layout.activePluginIds().contains(QStringLiteral("file")));
+    QVERIFY(!layout.activePluginIds().contains(QStringLiteral("weather")));
 
     const QModelIndex first = layout.index(0, 0);
     QCOMPARE(layout.data(first, DesktopLayout::PluginIdRole).toString(), QStringLiteral("clock"));
@@ -402,8 +425,13 @@ void TestDesktopLayout::addAndMoveItems()
     QCOMPARE(layout.data(first, DesktopLayout::PosXRole).toReal(), 24.0);
     QCOMPARE(layout.data(first, DesktopLayout::PosYRole).toReal(), 24.0);
     QCOMPARE(layout.data(first, DesktopLayout::ResizableRole).toBool(), true);
-    QCOMPARE(layout.data(first, DesktopLayout::WidgetSourceRole).toUrl().toString(),
-             QStringLiteral("qrc:/teakdesk-plugins/clock/ClockWidget.qml"));
+    const QUrl firstWidget = layout.data(first, DesktopLayout::WidgetSourceRole).toUrl();
+    QVERIFY(firstWidget.isLocalFile());
+    QVERIFY(firstWidget.toLocalFile().endsWith(QStringLiteral("/ClockWidget.qml")));
+    QVERIFY(QFileInfo::exists(firstWidget.toLocalFile()));
+    const QString firstInstanceId =
+        layout.data(first, DesktopLayout::InstanceIdRole).toString();
+    QVERIFY(firstInstanceId.startsWith(QStringLiteral("clock-")));
 
     const QModelIndex second = layout.index(1, 0);
     QCOMPARE(layout.data(second, DesktopLayout::PluginIdRole).toString(), QStringLiteral("file"));
@@ -412,6 +440,9 @@ void TestDesktopLayout::addAndMoveItems()
     QCOMPARE(layout.data(second, DesktopLayout::ItemWidthRole).toReal(), 96.0);
     QCOMPARE(layout.data(second, DesktopLayout::ItemHeightRole).toReal(), 96.0);
     QCOMPARE(layout.data(second, DesktopLayout::ResizableRole).toBool(), false);
+    QVERIFY(layout.data(second, DesktopLayout::InstanceIdRole).toString().isEmpty());
+    QCOMPARE(layout.data(second, DesktopLayout::WidgetSourceRole).toUrl(),
+             QUrl(QStringLiteral("qrc:/qt/qml/TeakDesk/src/ui/components/FileWidget.qml")));
 
     QSignalSpy dataSpy(&layout, &QAbstractItemModel::dataChanged);
     layout.moveItem(0, 120.0, 180.5, false);
@@ -427,7 +458,7 @@ void TestDesktopLayout::moveItemOnlyPersistsOnCommit()
 {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("desktop.json"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     layout.addPlugin(QStringLiteral("file"));
 
     layout.moveItem(0, 100.0, 120.0, false);
@@ -441,7 +472,7 @@ void TestDesktopLayout::resizeItemUpdatesAndPersists()
 {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("desktop.json"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     layout.addPlugin(QStringLiteral("weather"));
     const QModelIndex index = layout.index(0, 0);
 
@@ -484,7 +515,7 @@ void TestDesktopLayout::resizeItemUpdatesAndPersists()
 void TestDesktopLayout::resizeItemRespectsFixedAndInvalid()
 {
     QTemporaryDir dir;
-    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testPluginDirectory());
+    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testTemplateDirectory());
     layout.addPlugin(QStringLiteral("file"));
     layout.addPlugin(QStringLiteral("weather"));
 
@@ -523,7 +554,7 @@ void TestDesktopLayout::finishItemDropPushesSlightOverlap()
 {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("desktop.json"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     layout.addPlugin(QStringLiteral("file"));
     layout.addPlugin(QStringLiteral("file"));
 
@@ -543,7 +574,7 @@ void TestDesktopLayout::finishItemDropPushesSlightOverlap()
     QCOMPARE(items.size(), 2);
     QCOMPARE(items.at(1).toObject().value(QStringLiteral("x")).toDouble(), 128.0);
     QCOMPARE(items.at(1).toObject().value(QStringLiteral("y")).toDouble(), 24.0);
-    QVERIFY(!layout.loadedPluginIds().contains(QStringLiteral("container")));
+    QVERIFY(!layout.activePluginIds().contains(QStringLiteral("container")));
 }
 
 void TestDesktopLayout::finishItemDropReordersSlightOverlapCrossing()
@@ -556,7 +587,7 @@ void TestDesktopLayout::finishItemDropReordersSlightOverlapCrossing()
             {"pluginId":"file","x":272,"y":24},
             {"pluginId":"file","x":520,"y":24}
         ]})"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
 
     // 从右侧拖动越过左侧组件并在其左缘重叠 16px（深度 8~24px）松手：
@@ -581,7 +612,7 @@ void TestDesktopLayout::finishItemDropReordersSlightOverlapCrossing()
     QCOMPARE(items.at(0).toObject().value(QStringLiteral("y")).toDouble(), 24.0);
     QCOMPARE(items.at(1).toObject().value(QStringLiteral("x")).toDouble(), 272.0);
     QCOMPARE(items.at(1).toObject().value(QStringLiteral("y")).toDouble(), 24.0);
-    QVERIFY(!layout.loadedPluginIds().contains(QStringLiteral("container")));
+    QVERIFY(!layout.activePluginIds().contains(QStringLiteral("container")));
 }
 
 void TestDesktopLayout::finishItemDropReordersSlightOverlapForward()
@@ -594,7 +625,7 @@ void TestDesktopLayout::finishItemDropReordersSlightOverlapForward()
             {"pluginId":"file","x":272,"y":24},
             {"pluginId":"file","x":520,"y":24}
         ]})"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
 
     // 从左侧拖动越过右侧组件并在其右缘重叠 16px 松手：
@@ -612,7 +643,7 @@ void TestDesktopLayout::finishItemDropReordersSlightOverlapForward()
     const QJsonArray items = readRootObject(path).value(QStringLiteral("items")).toArray();
     QCOMPARE(items.at(0).toObject().value(QStringLiteral("x")).toDouble(), 520.0);
     QCOMPARE(items.at(1).toObject().value(QStringLiteral("x")).toDouble(), 416.0);
-    QVERIFY(!layout.loadedPluginIds().contains(QStringLiteral("container")));
+    QVERIFY(!layout.activePluginIds().contains(QStringLiteral("container")));
 }
 
 void TestDesktopLayout::finishItemDropReordersSlightOverlapVertically()
@@ -625,7 +656,7 @@ void TestDesktopLayout::finishItemDropReordersSlightOverlapVertically()
             {"pluginId":"file","x":24,"y":272},
             {"pluginId":"file","x":24,"y":520}
         ]})"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
 
     // 从下方拖动越过上方组件并在其上缘重叠 16px（深度 8~24px）松手：
@@ -639,7 +670,7 @@ void TestDesktopLayout::finishItemDropReordersSlightOverlapVertically()
     QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::PosYRole).toReal(), 376.0);
     QCOMPARE(layout.data(layout.index(1, 0), DesktopLayout::PosXRole).toReal(), 24.0);
     QCOMPARE(layout.data(layout.index(1, 0), DesktopLayout::PosYRole).toReal(), 272.0);
-    QVERIFY(!layout.loadedPluginIds().contains(QStringLiteral("container")));
+    QVERIFY(!layout.activePluginIds().contains(QStringLiteral("container")));
 }
 
 void TestDesktopLayout::finishItemDropReordersSlightOverlapWithContainer()
@@ -654,7 +685,7 @@ void TestDesktopLayout::finishItemDropReordersSlightOverlapWithContainer()
             ]},
             {"pluginId":"file","x":600,"y":140}
         ]})"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
 
     // 容器与普通插件小重叠（深度 20px）且水平穿越：
@@ -690,7 +721,7 @@ void TestDesktopLayout::finishItemDropCreatesContainer()
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("desktop.json"));
     {
-        DesktopLayout layout(path, testPluginDirectory());
+        DesktopLayout layout(path, testTemplateDirectory());
         layout.addPlugin(QStringLiteral("file"));
         layout.addPlugin(QStringLiteral("weather"));
         layout.moveItem(1, 80.0, 24.0, false);
@@ -709,8 +740,12 @@ void TestDesktopLayout::finishItemDropCreatesContainer()
         QCOMPARE(layout.data(container, DesktopLayout::ItemWidthRole).toReal(), 340.0);
         QCOMPARE(layout.data(container, DesktopLayout::ItemHeightRole).toReal(), 184.0);
         QCOMPARE(layout.data(container, DesktopLayout::ResizableRole).toBool(), false);
-        QCOMPARE(layout.data(container, DesktopLayout::WidgetSourceRole).toUrl().toString(),
-                 QStringLiteral("qrc:/teakdesk-plugins/container/ContainerWidget.qml"));
+        const QUrl containerWidget =
+            layout.data(container, DesktopLayout::WidgetSourceRole).toUrl();
+        QVERIFY(containerWidget.isLocalFile());
+        QVERIFY(containerWidget.toLocalFile().endsWith(
+            QStringLiteral("/ContainerWidget.qml")));
+        QVERIFY(QFileInfo::exists(containerWidget.toLocalFile()));
 
         const QVariantList children =
             layout.data(container, DesktopLayout::ChildrenRole).toList();
@@ -732,7 +767,7 @@ void TestDesktopLayout::finishItemDropCreatesContainer()
         QCOMPARE(secondChild.value(QStringLiteral("height")).toReal(), 144.0);
         QCOMPARE(secondChild.value(QStringLiteral("resizable")).toBool(), true);
 
-        const QList<QString> loaded = layout.loadedPluginIds();
+        const QList<QString> loaded = layout.activePluginIds();
         QCOMPARE(loaded.size(), 3);
         QVERIFY(loaded.contains(QStringLiteral("container")));
         QVERIFY(loaded.contains(QStringLiteral("file")));
@@ -753,7 +788,7 @@ void TestDesktopLayout::finishItemDropCreatesContainer()
                  QStringLiteral("weather"));
     }
 
-    DesktopLayout reloaded(path, testPluginDirectory());
+    DesktopLayout reloaded(path, testTemplateDirectory());
     QCOMPARE(reloaded.rowCount(), 1);
     const QModelIndex container = reloaded.index(0, 0);
     QCOMPARE(reloaded.data(container, DesktopLayout::PluginIdRole).toString(),
@@ -768,14 +803,14 @@ void TestDesktopLayout::finishItemDropCreatesContainer()
              QStringLiteral("file"));
     QCOMPARE(children.at(1).toMap().value(QStringLiteral("pluginId")).toString(),
              QStringLiteral("weather"));
-    QVERIFY(reloaded.loadedPluginIds().contains(QStringLiteral("container")));
+    QVERIFY(reloaded.activePluginIds().contains(QStringLiteral("container")));
 }
 
 void TestDesktopLayout::createdContainerDoesNotAbsorbOtherPlugins()
 {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("desktop.json"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     layout.addPlugin(QStringLiteral("file"));
     layout.addPlugin(QStringLiteral("weather"));
     layout.addPlugin(QStringLiteral("clock"));
@@ -828,7 +863,7 @@ void TestDesktopLayout::containerAbsorbsAndChildReorder()
             {"pluginId":"clock","x":600,"y":400}
         ]})"));
 
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
     QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::ItemHeightRole).toReal(), 136.0);
 
@@ -946,7 +981,7 @@ void TestDesktopLayout::containerSingleChildDissolvesOnDetach()
             {"pluginId":"file","x":600,"y":400}
         ]})"));
 
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
 
     // 从两子项容器拖出一个子项：容器仅剩一个子项，容器删除，剩余子项回到容器原位置
@@ -981,13 +1016,13 @@ void TestDesktopLayout::containerSingleChildDissolvesOnDetach()
         QVERIFY(value.toObject().value(QStringLiteral("pluginId")).toString()
                 != QStringLiteral("container"));
 
-    DesktopLayout reloaded(path, testPluginDirectory());
+    DesktopLayout reloaded(path, testTemplateDirectory());
     QCOMPARE(reloaded.rowCount(), 3);
     QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::PosXRole).toReal(), 24.0);
     QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::PosYRole).toReal(), 24.0);
     QCOMPARE(reloaded.data(reloaded.index(2, 0), DesktopLayout::PosXRole).toReal(), 704.0);
     QCOMPARE(reloaded.data(reloaded.index(2, 0), DesktopLayout::PosYRole).toReal(), 440.0);
-    QVERIFY(!reloaded.loadedPluginIds().contains(QStringLiteral("container")));
+    QVERIFY(!reloaded.activePluginIds().contains(QStringLiteral("container")));
 }
 
 void TestDesktopLayout::containerBelowTwoChildrenNormalizedOnLoad()
@@ -1003,7 +1038,7 @@ void TestDesktopLayout::containerBelowTwoChildrenNormalizedOnLoad()
             {"pluginId":"file","x":500,"y":400}
         ]})"));
 
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
     const QModelIndex dissolved = layout.index(0, 0);
     QCOMPARE(layout.data(dissolved, DesktopLayout::PluginIdRole).toString(),
@@ -1014,7 +1049,7 @@ void TestDesktopLayout::containerBelowTwoChildrenNormalizedOnLoad()
     QCOMPARE(layout.data(layout.index(1, 0), DesktopLayout::PluginIdRole).toString(),
              QStringLiteral("file"));
     QCOMPARE(layout.data(layout.index(1, 0), DesktopLayout::PosXRole).toReal(), 500.0);
-    QVERIFY(!layout.loadedPluginIds().contains(QStringLiteral("container")));
+    QVERIFY(!layout.activePluginIds().contains(QStringLiteral("container")));
 }
 
 void TestDesktopLayout::containerDragAbsorbsAndNoNesting()
@@ -1030,7 +1065,7 @@ void TestDesktopLayout::containerDragAbsorbsAndNoNesting()
             {"pluginId":"file","x":600,"y":400}
         ]})"));
 
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
 
     // 容器拖动到普通组件上明显重叠松手：吸收该组件
@@ -1062,7 +1097,7 @@ void TestDesktopLayout::containerDragAbsorbsAndNoNesting()
                 {"pluginId":"file"},{"pluginId":"folder"}
             ]}
         ]})"));
-    DesktopLayout nested(nestedPath, testPluginDirectory());
+    DesktopLayout nested(nestedPath, testTemplateDirectory());
     QCOMPARE(nested.rowCount(), 2);
     nested.finishItemDrop(1, 1000.0, 800.0);
     QCOMPARE(nested.rowCount(), 2);
@@ -1098,7 +1133,7 @@ void TestDesktopLayout::resizeChildUpdatesContainer()
                 {"pluginId":"file","width":96,"height":96}
             ]}
         ]})"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 1);
     const QModelIndex container = layout.index(0, 0);
     QVERIFY(layout.data(container, DesktopLayout::IsContainerRole).toBool());
@@ -1171,7 +1206,7 @@ void TestDesktopLayout::containerPersistenceAndInvalidChildren()
                "{\"pluginId\":\"folder\",\"x\":500,\"y\":400}]}");
     file.close();
 
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 2);
     const QModelIndex container = layout.index(0, 0);
     QCOMPARE(layout.data(container, DesktopLayout::PluginIdRole).toString(),
@@ -1211,7 +1246,7 @@ void TestDesktopLayout::containerPersistenceAndInvalidChildren()
     QCOMPARE(layout.data(folder, DesktopLayout::PosXRole).toReal(), 500.0);
     QCOMPARE(layout.data(folder, DesktopLayout::PosYRole).toReal(), 400.0);
 
-    const QList<QString> loaded = layout.loadedPluginIds();
+    const QList<QString> loaded = layout.activePluginIds();
     QCOMPARE(loaded.size(), 5);
     QVERIFY(loaded.contains(QStringLiteral("container")));
     QVERIFY(loaded.contains(QStringLiteral("weather")));
@@ -1225,13 +1260,13 @@ void TestDesktopLayout::persistsAcrossInstances()
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("desktop.json"));
     {
-        DesktopLayout layout(path, testPluginDirectory());
+        DesktopLayout layout(path, testTemplateDirectory());
         layout.addPlugin(QStringLiteral("file"));
         layout.addPlugin(QStringLiteral("weather"));
         layout.moveItem(1, 300.0, 200.0, true);
     }
 
-    DesktopLayout reloaded(path, testPluginDirectory());
+    DesktopLayout reloaded(path, testTemplateDirectory());
     QCOMPARE(reloaded.rowCount(), 2);
     const QModelIndex first = reloaded.index(0, 0);
     QCOMPARE(reloaded.data(first, DesktopLayout::PluginIdRole).toString(), QStringLiteral("file"));
@@ -1246,7 +1281,7 @@ void TestDesktopLayout::persistsAcrossInstances()
     QCOMPARE(reloaded.data(second, DesktopLayout::ItemWidthRole).toReal(), 220.0);
     QCOMPARE(reloaded.data(second, DesktopLayout::ItemHeightRole).toReal(), 144.0);
     QCOMPARE(reloaded.data(second, DesktopLayout::ResizableRole).toBool(), true);
-    QCOMPARE(reloaded.loadedPluginIds().size(), 2);
+    QCOMPARE(reloaded.activePluginIds().size(), 2);
 }
 
 void TestDesktopLayout::persistedSizesAndCompatibility()
@@ -1263,7 +1298,7 @@ void TestDesktopLayout::persistedSizesAndCompatibility()
                "{\"pluginId\":\"folder\",\"x\":90,\"y\":100,\"width\":\"bad\",\"height\":-1}]}");
     file.close();
 
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 5);
 
     const QModelIndex weather = layout.index(0, 0);
@@ -1290,7 +1325,7 @@ void TestDesktopLayout::persistedSizesAndCompatibility()
     QCOMPARE(layout.data(invalidFolder, DesktopLayout::ItemHeightRole).toReal(), 96.0);
     QVERIFY(!layout.data(invalidFolder, DesktopLayout::TitleBarVisibleRole).toBool());
 
-    QCOMPARE(layout.loadedPluginIds().size(), 4);
+    QCOMPARE(layout.activePluginIds().size(), 4);
 }
 
 void TestDesktopLayout::ignoresInvalidEntries()
@@ -1307,7 +1342,7 @@ void TestDesktopLayout::ignoresInvalidEntries()
                "42]}");
     file.close();
 
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.rowCount(), 1);
     const QModelIndex first = layout.index(0, 0);
     QCOMPARE(layout.data(first, DesktopLayout::PluginIdRole).toString(), QStringLiteral("file"));
@@ -1315,23 +1350,23 @@ void TestDesktopLayout::ignoresInvalidEntries()
     QCOMPARE(layout.data(first, DesktopLayout::PosYRole).toReal(), 60.0);
     QCOMPARE(layout.data(first, DesktopLayout::ItemWidthRole).toReal(), 96.0);
     QCOMPARE(layout.data(first, DesktopLayout::ItemHeightRole).toReal(), 96.0);
-    QCOMPARE(layout.loadedPluginIds().size(), 1);
-    QVERIFY(layout.loadedPluginIds().contains(QStringLiteral("file")));
+    QCOMPARE(layout.activePluginIds().size(), 1);
+    QVERIFY(layout.activePluginIds().contains(QStringLiteral("file")));
 
     const QString brokenPath = dir.filePath(QStringLiteral("broken.json"));
     QFile broken(brokenPath);
     QVERIFY(broken.open(QIODevice::WriteOnly));
     broken.write("not json");
     broken.close();
-    DesktopLayout brokenLayout(brokenPath, testPluginDirectory());
+    DesktopLayout brokenLayout(brokenPath, testTemplateDirectory());
     QCOMPARE(brokenLayout.rowCount(), 0);
-    QVERIFY(brokenLayout.loadedPluginIds().isEmpty());
+    QVERIFY(brokenLayout.activePluginIds().isEmpty());
 }
 
 void TestDesktopLayout::snapPositionExcludesSelf()
 {
     QTemporaryDir dir;
-    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testPluginDirectory());
+    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testTemplateDirectory());
     layout.addPlugin(QStringLiteral("file"));
     layout.addPlugin(QStringLiteral("file"));
     layout.moveItem(0, 24.0, 24.0, false);
@@ -1364,7 +1399,7 @@ void TestDesktopLayout::titleBarVisibilityFollowsPlugin()
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("desktop.json"));
     {
-        DesktopLayout layout(path, testPluginDirectory());
+        DesktopLayout layout(path, testTemplateDirectory());
         layout.addPlugin(QStringLiteral("file"));
         layout.addPlugin(QStringLiteral("folder"));
         const QModelIndex file = layout.index(0, 0);
@@ -1458,7 +1493,7 @@ void TestDesktopLayout::titleBarVisibilityFollowsPlugin()
                 {"pluginId":"file"},{"pluginId":"folder"}
             ]}
         ]})"));
-    DesktopLayout containerLayout(containerPath, testPluginDirectory());
+    DesktopLayout containerLayout(containerPath, testTemplateDirectory());
     QModelIndex container = containerLayout.index(0, 0);
     QCOMPARE(containerLayout.data(container, DesktopLayout::ItemWidthRole).toReal(), 216.0);
     QCOMPARE(containerLayout.data(container, DesktopLayout::ItemHeightRole).toReal(), 136.0);
@@ -1499,7 +1534,7 @@ void TestDesktopLayout::collapseTopLevelPersists()
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("desktop.json"));
     {
-        DesktopLayout layout(path, testPluginDirectory());
+        DesktopLayout layout(path, testTemplateDirectory());
         layout.addPlugin(QStringLiteral("file"));
         layout.addPlugin(QStringLiteral("weather"));
         layout.moveItem(0, 24.0, 24.0, false);
@@ -1562,7 +1597,7 @@ void TestDesktopLayout::collapseTopLevelPersists()
                     .toBool());
     }
 
-    DesktopLayout reloaded(path, testPluginDirectory());
+    DesktopLayout reloaded(path, testTemplateDirectory());
     const QModelIndex reloadedFile = reloaded.index(0, 0);
     QVERIFY(!reloaded.data(reloadedFile, DesktopLayout::CollapsedRole).toBool());
     QCOMPARE(reloaded.data(reloadedFile, DesktopLayout::ItemHeightRole).toReal(), 96.0);
@@ -1587,7 +1622,7 @@ void TestDesktopLayout::collapseContainerAndChildren()
                 {"pluginId":"clock"},{"pluginId":"file"}
             ]}
         ]})"));
-    DesktopLayout layout(path, testPluginDirectory());
+    DesktopLayout layout(path, testTemplateDirectory());
     QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::ItemWidthRole).toReal(), 308.0);
     QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::ItemHeightRole).toReal(), 160.0);
 
@@ -1642,7 +1677,7 @@ void TestDesktopLayout::removePluginAndNormalizeContainer()
     // 顶层删除：非法索引忽略；删除后模型与写盘结果同步，重载保持
     const QString topPath = dir.filePath(QStringLiteral("top.json"));
     {
-        DesktopLayout layout(topPath, testPluginDirectory());
+        DesktopLayout layout(topPath, testTemplateDirectory());
         layout.addPlugin(QStringLiteral("weather"));
         layout.addPlugin(QStringLiteral("clock"));
         layout.removeItem(-1);
@@ -1658,7 +1693,7 @@ void TestDesktopLayout::removePluginAndNormalizeContainer()
         QCOMPARE(items.at(0).toObject().value(QStringLiteral("pluginId")).toString(),
                  QStringLiteral("clock"));
     }
-    DesktopLayout reloadedTop(topPath, testPluginDirectory());
+    DesktopLayout reloadedTop(topPath, testTemplateDirectory());
     QCOMPARE(reloadedTop.rowCount(), 1);
     QCOMPARE(reloadedTop.data(reloadedTop.index(0, 0), DesktopLayout::PluginIdRole).toString(),
              QStringLiteral("clock"));
@@ -1673,7 +1708,7 @@ void TestDesktopLayout::removePluginAndNormalizeContainer()
             ]}
         ]})"));
     {
-        DesktopLayout layout(childPath, testPluginDirectory());
+        DesktopLayout layout(childPath, testTemplateDirectory());
         QCOMPARE(layout.rowCount(), 1);
         QVERIFY(layout.data(layout.index(0, 0), DesktopLayout::IsContainerRole).toBool());
 
@@ -1712,7 +1747,7 @@ void TestDesktopLayout::removePluginAndNormalizeContainer()
         QCOMPARE(persistedStandalone.value(QStringLiteral("x")).toDouble(), 24.0);
         QCOMPARE(persistedStandalone.value(QStringLiteral("y")).toDouble(), 24.0);
     }
-    DesktopLayout reloadedChild(childPath, testPluginDirectory());
+    DesktopLayout reloadedChild(childPath, testTemplateDirectory());
     QCOMPARE(reloadedChild.rowCount(), 1);
     QCOMPARE(reloadedChild.data(reloadedChild.index(0, 0), DesktopLayout::PluginIdRole).toString(),
              QStringLiteral("file"));
@@ -1729,7 +1764,7 @@ void TestDesktopLayout::removePluginAndNormalizeContainer()
             {"pluginId":"clock","x":500,"y":300}
         ]})"));
     {
-        DesktopLayout layout(containerPath, testPluginDirectory());
+        DesktopLayout layout(containerPath, testTemplateDirectory());
         QCOMPARE(layout.rowCount(), 2);
         layout.removeItem(0);
         QCOMPARE(layout.rowCount(), 1);
@@ -1741,7 +1776,7 @@ void TestDesktopLayout::removePluginAndNormalizeContainer()
         QCOMPARE(items.at(0).toObject().value(QStringLiteral("pluginId")).toString(),
                  QStringLiteral("clock"));
     }
-    DesktopLayout reloadedContainer(containerPath, testPluginDirectory());
+    DesktopLayout reloadedContainer(containerPath, testTemplateDirectory());
     QCOMPARE(reloadedContainer.rowCount(), 1);
     QCOMPARE(reloadedContainer.data(reloadedContainer.index(0, 0), DesktopLayout::PluginIdRole)
                  .toString(),
@@ -1751,7 +1786,7 @@ void TestDesktopLayout::removePluginAndNormalizeContainer()
 void TestDesktopLayout::retranslateNotifies()
 {
     QTemporaryDir dir;
-    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testPluginDirectory());
+    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testTemplateDirectory());
     layout.addPlugin(QStringLiteral("clock"));
 
     QSignalSpy dataSpy(&layout, &QAbstractItemModel::dataChanged);
@@ -1760,7 +1795,7 @@ void TestDesktopLayout::retranslateNotifies()
     QCOMPARE(dataSpy.count(), 1);
     QCOMPARE(pluginsSpy.count(), 1);
 
-    DesktopLayout emptyLayout(dir.filePath(QStringLiteral("empty.json")), testPluginDirectory());
+    DesktopLayout emptyLayout(dir.filePath(QStringLiteral("empty.json")), testTemplateDirectory());
     QSignalSpy emptyDataSpy(&emptyLayout, &QAbstractItemModel::dataChanged);
     emptyLayout.retranslate();
     QCOMPARE(emptyDataSpy.count(), 0);
@@ -1772,7 +1807,7 @@ void TestDesktopLayout::dropUrlsCreatesPluginsByType()
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString configPath = dir.filePath(QStringLiteral("desktop.json"));
-    DesktopLayout layout(configPath, testPluginDirectory());
+    DesktopLayout layout(configPath, testTemplateDirectory());
 
     const QString filePath = dir.filePath(QStringLiteral("note.txt"));
     {
@@ -1789,13 +1824,13 @@ void TestDesktopLayout::dropUrlsCreatesPluginsByType()
                              120.0, 120.0, 1000.0, 800.0),
              0);
     QCOMPARE(layout.rowCount(), 0);
-    QVERIFY(layout.loadedPluginIds().isEmpty());
+    QVERIFY(layout.activePluginIds().isEmpty());
     QVERIFY(!QFile::exists(configPath));
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(filePath)}, 0.0, 0.0, 0.0, 800.0), 0);
     QCOMPARE(layout.rowCount(), 0);
-    QVERIFY(layout.loadedPluginIds().isEmpty());
+    QVERIFY(layout.activePluginIds().isEmpty());
 
-    // 文件夹 → folder、文件 → file；仅按需加载这两个插件，创建后立即写盘
+    // 文件夹 → folder、文件 → file；二者为内置插件，不复制模板实例，仅写盘绑定路径
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(folderPath), QUrl::fromLocalFile(filePath)},
                              300.0, 260.0, 1000.0, 800.0),
              2);
@@ -1804,9 +1839,16 @@ void TestDesktopLayout::dropUrlsCreatesPluginsByType()
              QStringLiteral("folder"));
     QCOMPARE(layout.data(layout.index(1, 0), DesktopLayout::PluginIdRole).toString(),
              QStringLiteral("file"));
-    QCOMPARE(layout.loadedPluginIds().size(), 2);
-    QVERIFY(layout.loadedPluginIds().contains(QStringLiteral("folder")));
-    QVERIFY(layout.loadedPluginIds().contains(QStringLiteral("file")));
+    QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::WidgetSourceRole).toUrl(),
+             QUrl(QStringLiteral("qrc:/qt/qml/TeakDesk/src/ui/components/FolderWidget.qml")));
+    QCOMPARE(layout.data(layout.index(1, 0), DesktopLayout::WidgetSourceRole).toUrl(),
+             QUrl(QStringLiteral("qrc:/qt/qml/TeakDesk/src/ui/components/FileWidget.qml")));
+    QVERIFY(layout.data(layout.index(0, 0), DesktopLayout::InstanceIdRole).toString().isEmpty());
+    QVERIFY(layout.data(layout.index(1, 0), DesktopLayout::InstanceIdRole).toString().isEmpty());
+    QVERIFY(instanceDirectories(dir.filePath(QStringLiteral("plugins"))).isEmpty());
+    QCOMPARE(layout.activePluginIds().size(), 2);
+    QVERIFY(layout.activePluginIds().contains(QStringLiteral("folder")));
+    QVERIFY(layout.activePluginIds().contains(QStringLiteral("file")));
 
     // 真实名称/系统图标/无背景由 path 与插件能力推导
     const QString folderAbsolute = QFileInfo(folderPath).absoluteFilePath();
@@ -1843,7 +1885,7 @@ void TestDesktopLayout::dropUrlsCreatesPluginsByType()
     QCOMPARE(second.value(QStringLiteral("path")).toString(), fileAbsolute);
 
     // 重启恢复类型、坐标、路径、真实名称与图标
-    DesktopLayout reloaded(configPath, testPluginDirectory());
+    DesktopLayout reloaded(configPath, testTemplateDirectory());
     QCOMPARE(reloaded.rowCount(), 2);
     QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::PluginIdRole).toString(),
              QStringLiteral("folder"));
@@ -1872,7 +1914,7 @@ void TestDesktopLayout::dropUrlsClampsAndAvoidsOverlap()
     }
 
     // 拖放到视口左上/右下之外：夹取 8px 边距（右下 max = viewport - 96 - 8）
-    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testPluginDirectory());
+    DesktopLayout layout(dir.filePath(QStringLiteral("desktop.json")), testTemplateDirectory());
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(filePath)}, -50.0, -50.0, 1000.0, 800.0), 1);
     QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::PosXRole).toReal(), 8.0);
     QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::PosYRole).toReal(), 8.0);
@@ -1881,7 +1923,7 @@ void TestDesktopLayout::dropUrlsClampsAndAvoidsOverlap()
     QCOMPARE(layout.data(layout.index(1, 0), DesktopLayout::PosYRole).toReal(), 696.0);
 
     // 落在已有顶层项中心：已有项位置不变，新插件被弹开保留 8px 间距
-    DesktopLayout second(dir.filePath(QStringLiteral("second.json")), testPluginDirectory());
+    DesktopLayout second(dir.filePath(QStringLiteral("second.json")), testTemplateDirectory());
     second.addPlugin(QStringLiteral("clock"));
     second.addPlugin(QStringLiteral("file"));
     second.moveItem(1, 500.0, 500.0, false);
@@ -1915,7 +1957,7 @@ void TestDesktopLayout::dropManyUrlsLaysOutWithoutOverlap()
         urls.append(QUrl::fromLocalFile(filePath));
     }
 
-    DesktopLayout layout(configPath, testPluginDirectory());
+    DesktopLayout layout(configPath, testTemplateDirectory());
     // 靠近右下角一次拖入 12 个文件：应自动换行/转向空网格位，全部留在视口内且两两保持 8px 间距
     QCOMPARE(layout.dropUrls(urls, 900.0, 700.0, 1000.0, 800.0), 12);
     QCOMPARE(layout.rowCount(), 12);
@@ -1952,7 +1994,7 @@ void TestDesktopLayout::dropManyUrlsLaysOutWithoutOverlap()
     const QJsonArray persisted =
         readRootObject(configPath).value(QStringLiteral("items")).toArray();
     QCOMPARE(persisted.size(), 12);
-    DesktopLayout reloaded(configPath, testPluginDirectory());
+    DesktopLayout reloaded(configPath, testTemplateDirectory());
     QCOMPARE(reloaded.rowCount(), 12);
 }
 
@@ -1972,7 +2014,7 @@ void TestDesktopLayout::longFileNameGrowsHeightDownward()
     }
     QVERIFY(QDir().mkpath(longFolderPath));
 
-    DesktopLayout layout(configPath, testPluginDirectory());
+    DesktopLayout layout(configPath, testTemplateDirectory());
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(longFilePath)}, 200.0, 250.0, 1000.0, 800.0),
              1);
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(longFolderPath)}, 500.0, 250.0, 1000.0, 800.0),
@@ -1997,7 +2039,7 @@ void TestDesktopLayout::longFileNameGrowsHeightDownward()
     QCOMPARE(items.at(0).toObject().value(QStringLiteral("height")).toDouble(), 96.0);
     QCOMPARE(items.at(1).toObject().value(QStringLiteral("height")).toDouble(), 96.0);
 
-    DesktopLayout reloaded(configPath, testPluginDirectory());
+    DesktopLayout reloaded(configPath, testTemplateDirectory());
     QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::ItemHeightRole).toReal(),
              fileHeight);
     QCOMPARE(reloaded.data(reloaded.index(1, 0), DesktopLayout::ItemHeightRole).toReal(),
@@ -2006,7 +2048,7 @@ void TestDesktopLayout::longFileNameGrowsHeightDownward()
 
     // 容器内长名称子项同样按增高后的高度参与自动换行，容器随之向下增高
     DesktopLayout containerLayout(dir.filePath(QStringLiteral("container.json")),
-                                  testPluginDirectory());
+                                  testTemplateDirectory());
     QCOMPARE(containerLayout.dropUrls(
                  {QUrl::fromLocalFile(longFilePath), QUrl::fromLocalFile(longFolderPath)}, 200.0,
                  250.0, 1000.0, 800.0),
@@ -2039,7 +2081,7 @@ void TestDesktopLayout::fileFolderAppearanceRoles()
     QVERIFY(dir.isValid());
     const QString configPath = dir.filePath(QStringLiteral("desktop.json"));
     {
-        DesktopLayout layout(configPath, testPluginDirectory());
+        DesktopLayout layout(configPath, testTemplateDirectory());
         layout.addPlugin(QStringLiteral("file"));
         layout.addPlugin(QStringLiteral("folder"));
         layout.addPlugin(QStringLiteral("weather"));
@@ -2076,7 +2118,7 @@ void TestDesktopLayout::fileFolderAppearanceRoles()
         QVERIFY(!items.at(1).toObject().contains(QStringLiteral("path")));
     }
 
-    DesktopLayout reloaded(configPath, testPluginDirectory());
+    DesktopLayout reloaded(configPath, testTemplateDirectory());
     QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::PluginNameRole).toString(),
              QStringLiteral("File"));
     QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::IconSourceRole).toUrl().toString(),
@@ -2102,7 +2144,7 @@ void TestDesktopLayout::filePathsSurviveContainerLifecycle()
     const QString absoluteB = QFileInfo(pathB).absoluteFilePath();
     const QString configPath = dir.filePath(QStringLiteral("desktop.json"));
 
-    DesktopLayout layout(configPath, testPluginDirectory());
+    DesktopLayout layout(configPath, testTemplateDirectory());
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(pathA)}, 100.0, 100.0, 1000.0, 800.0), 1);
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(pathB)}, 500.0, 100.0, 1000.0, 800.0), 1);
     // 把 beta 深度重叠到 alpha 上：自动建容器，仅收纳这两个带路径的文件插件
@@ -2134,7 +2176,7 @@ void TestDesktopLayout::filePathsSurviveContainerLifecycle()
 
     // 重新加载后容器子项仍保留真实名称与图标
     {
-        DesktopLayout reloaded(configPath, testPluginDirectory());
+        DesktopLayout reloaded(configPath, testTemplateDirectory());
         QCOMPARE(reloaded.rowCount(), 1);
         const QVariantList reloadedChildren =
             reloaded.data(reloaded.index(0, 0), DesktopLayout::ChildrenRole).toList();
@@ -2184,9 +2226,9 @@ void TestDesktopLayout::folderSettingsAndFilterEntries()
 
     const QString absoluteFiles = QFileInfo(filesDir).absoluteFilePath();
     const QString configPath = dir.filePath(QStringLiteral("desktop.json"));
-    DesktopLayout layout(configPath, testPluginDirectory());
+    DesktopLayout layout(configPath, testTemplateDirectory());
 
-    // 外部拖入文件夹：自动绑定路径、默认不过滤，列表态显示全部直接子文件（不递归、不含目录）
+    // 外部拖入文件夹：自动绑定路径、默认不过滤且不递归，列表态显示全部直接子文件与子文件夹
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(filesDir)}, 120.0, 120.0, 1000.0, 800.0), 1);
     const QModelIndex folderIndex = layout.index(0, 0);
     QCOMPARE(layout.data(folderIndex, DesktopLayout::PluginIdRole).toString(),
@@ -2195,34 +2237,34 @@ void TestDesktopLayout::folderSettingsAndFilterEntries()
              QStringLiteral("files"));
     const QVariantMap initial = layout.folderSettingsData(0, -1);
     QCOMPARE(initial.value(QStringLiteral("path")).toString(), absoluteFiles);
+    QCOMPARE(initial.value(QStringLiteral("paths")).toList().size(), 1);
+    QCOMPARE(initial.value(QStringLiteral("paths")).toList().at(0).toString(), absoluteFiles);
     QVERIFY(initial.value(QStringLiteral("extensions")).toString().isEmpty());
+    QVERIFY(!initial.value(QStringLiteral("recursive")).toBool());
     QVERIFY(!initial.contains(QStringLiteral("dateField")));
     QVERIFY(!initial.contains(QStringLiteral("minSizeKB")));
     QVERIFY(!initial.contains(QStringLiteral("maxSizeKB")));
 
     QVariantList entries = layout.data(folderIndex, DesktopLayout::FolderEntriesRole).toList();
-    QCOMPARE(entries.size(), 3);
-    QCOMPARE(entries.at(0).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("alpha.txt"));
-    QCOMPARE(entries.at(1).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("beta.PNG"));
-    QCOMPARE(entries.at(2).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("gamma.log"));
+    QCOMPARE(entryNames(entries),
+             (QStringList{QStringLiteral("alpha.txt"), QStringLiteral("beta.PNG"),
+                          QStringLiteral("gamma.log"), QStringLiteral("nested")}));
     QCOMPARE(entries.at(1).toMap().value(QStringLiteral("iconSource")).toString(),
              expectedPathIconSource(QFileInfo(files.filePath(QStringLiteral("beta.PNG")))
                                         .absoluteFilePath()));
+    QCOMPARE(entries.at(3).toMap().value(QStringLiteral("iconSource")).toString(),
+             expectedPathIconSource(QFileInfo(files.filePath(QStringLiteral("nested")))
+                                        .absoluteFilePath()));
 
-    // 扩展名过滤：支持逗号分隔、前导点与大小写归一化，持久化 filter.extensions
+    // 扩展名过滤：支持逗号分隔、前导点与大小写归一化，子文件夹始终显示不受过滤影响
     QVariantMap result = layout.applyFolderSettings(
         0, -1, {{QStringLiteral("path"), absoluteFiles},
                 {QStringLiteral("extensions"), QStringLiteral("PNG, .txt")}});
     QVERIFY(result.value(QStringLiteral("ok")).toBool());
     entries = layout.data(folderIndex, DesktopLayout::FolderEntriesRole).toList();
-    QCOMPARE(entries.size(), 2);
-    QCOMPARE(entries.at(0).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("alpha.txt"));
-    QCOMPARE(entries.at(1).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("beta.PNG"));
+    QCOMPARE(entryNames(entries),
+             (QStringList{QStringLiteral("alpha.txt"), QStringLiteral("beta.PNG"),
+                          QStringLiteral("nested")}));
     QCOMPARE(layout.folderSettingsData(0, -1).value(QStringLiteral("extensions")).toString(),
              QStringLiteral("png, txt"));
     QJsonObject filterObject =
@@ -2232,6 +2274,7 @@ void TestDesktopLayout::folderSettingsAndFilterEntries()
              QStringLiteral("png"));
     QCOMPARE(filterObject.value(QStringLiteral("extensions")).toArray().at(1).toString(),
              QStringLiteral("txt"));
+    QVERIFY(!filterObject.contains(QStringLiteral("recursive")));
     QVERIFY(!filterObject.contains(QStringLiteral("dateField")));
     QVERIFY(!filterObject.contains(QStringLiteral("minSize")));
 
@@ -2241,20 +2284,36 @@ void TestDesktopLayout::folderSettingsAndFilterEntries()
                 {QStringLiteral("extensions"), QStringLiteral("*.txt")}});
     QVERIFY(result.value(QStringLiteral("ok")).toBool());
     entries = layout.data(folderIndex, DesktopLayout::FolderEntriesRole).toList();
-    QCOMPARE(entries.size(), 1);
-    QCOMPARE(entries.at(0).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("alpha.txt"));
+    QCOMPARE(entryNames(entries),
+             (QStringList{QStringLiteral("alpha.txt"), QStringLiteral("nested")}));
     filterObject = readFirstItem(configPath).value(QStringLiteral("filter")).toObject();
     QCOMPARE(filterObject.value(QStringLiteral("extensions")).toArray().size(), 1);
     QCOMPARE(filterObject.value(QStringLiteral("extensions")).toArray().at(0).toString(),
              QStringLiteral("txt"));
 
+    // 勾选递归：按深度优先显示子文件夹内容，子文件夹条目仍始终显示
+    result = layout.applyFolderSettings(
+        0, -1, {{QStringLiteral("path"), absoluteFiles},
+                {QStringLiteral("extensions"), QStringLiteral("*.txt")},
+                {QStringLiteral("recursive"), true}});
+    QVERIFY(result.value(QStringLiteral("ok")).toBool());
+    entries = layout.data(folderIndex, DesktopLayout::FolderEntriesRole).toList();
+    QCOMPARE(entryNames(entries),
+             (QStringList{QStringLiteral("alpha.txt"), QStringLiteral("nested"),
+                          QStringLiteral("nested.txt")}));
+    QVERIFY(layout.folderSettingsData(0, -1).value(QStringLiteral("recursive")).toBool());
+    filterObject = readFirstItem(configPath).value(QStringLiteral("filter")).toObject();
+    QCOMPARE(filterObject.value(QStringLiteral("recursive")).toBool(), true);
+
     result = layout.applyFolderSettings(
         0, -1, {{QStringLiteral("path"), absoluteFiles},
                 {QStringLiteral("extensions"), QStringLiteral("*")}});
     QVERIFY(result.value(QStringLiteral("ok")).toBool());
-    QCOMPARE(layout.data(folderIndex, DesktopLayout::FolderEntriesRole).toList().size(), 3);
+    QCOMPARE(entryNames(layout.data(folderIndex, DesktopLayout::FolderEntriesRole).toList()),
+             (QStringList{QStringLiteral("alpha.txt"), QStringLiteral("beta.PNG"),
+                          QStringLiteral("gamma.log"), QStringLiteral("nested")}));
     QVERIFY(!readFirstItem(configPath).contains(QStringLiteral("filter")));
+    QVERIFY(!layout.folderSettingsData(0, -1).value(QStringLiteral("recursive")).toBool());
 }
 
 void TestDesktopLayout::folderSettingsValidation()
@@ -2267,7 +2326,7 @@ void TestDesktopLayout::folderSettingsValidation()
     QVERIFY(createTestFile(filePath, 16, QDateTime(QDate(2025, 1, 1), QTime(0, 0))));
     const QString absoluteFiles = QFileInfo(filesDir).absoluteFilePath();
     const QString configPath = dir.filePath(QStringLiteral("desktop.json"));
-    DesktopLayout layout(configPath, testPluginDirectory());
+    DesktopLayout layout(configPath, testTemplateDirectory());
 
     // 外部拖入文件夹作为编辑目标，再添加时钟用于非法目标校验
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(filesDir)}, 120.0, 120.0, 1000.0, 800.0), 1);
@@ -2282,29 +2341,42 @@ void TestDesktopLayout::folderSettingsValidation()
     };
 
     expectError(0, -1, {});
+    expectError(0, -1, {{QStringLiteral("paths"), QVariantList{}}});
+    expectError(0, -1, {{QStringLiteral("paths"), QVariantList{QStringLiteral("   ")}}});
     expectError(0, -1, {{QStringLiteral("path"), dir.filePath(QStringLiteral("missing"))}});
     expectError(0, -1, {{QStringLiteral("path"), filePath}});
+    expectError(0, -1,
+                {{QStringLiteral("paths"),
+                  QVariantList{absoluteFiles, dir.filePath(QStringLiteral("missing"))}}});
+    expectError(0, -1, {{QStringLiteral("paths"), QVariantList{absoluteFiles, filePath}}});
     // 仅允许编辑已有文件夹：新增模式、非法行、非文件夹行或给顶层文件夹传子项索引均拒绝
     expectError(-1, -1, {{QStringLiteral("path"), absoluteFiles}});
     expectError(5, -1, {{QStringLiteral("path"), absoluteFiles}});
     expectError(1, -1, {{QStringLiteral("path"), absoluteFiles}});
     expectError(0, 0, {{QStringLiteral("path"), absoluteFiles}});
-    // 校验失败不得改变已有绑定路径与过滤
+    // 校验失败不得改变已有绑定路径、目录列表与过滤
     const QVariantMap unchanged = layout.folderSettingsData(0, -1);
     QCOMPARE(unchanged.value(QStringLiteral("path")).toString(), absoluteFiles);
+    QCOMPARE(unchanged.value(QStringLiteral("paths")).toList().size(), 1);
     QVERIFY(unchanged.value(QStringLiteral("extensions")).toString().isEmpty());
+    QVERIFY(!unchanged.value(QStringLiteral("recursive")).toBool());
     QVERIFY(!readFirstItem(configPath).contains(QStringLiteral("filter")));
 
-    // file:// URL 可转为本地路径；编辑成功不新增条目
+    // paths 列表支持 file:// URL 转换与去重；编辑成功不新增条目
     const QVariantMap result = layout.applyFolderSettings(
-        0, -1, {{QStringLiteral("path"), QUrl::fromLocalFile(filesDir).toString()},
-                {QStringLiteral("extensions"), QStringLiteral("txt")}});
+        0, -1,
+        {{QStringLiteral("paths"),
+          QVariantList{QUrl::fromLocalFile(filesDir).toString(), absoluteFiles, absoluteFiles}},
+         {QStringLiteral("extensions"), QStringLiteral("txt")},
+         {QStringLiteral("recursive"), true}});
     QVERIFY(result.value(QStringLiteral("ok")).toBool());
     QCOMPARE(layout.rowCount(), 2);
-    QCOMPARE(layout.folderSettingsData(0, -1).value(QStringLiteral("path")).toString(),
-             absoluteFiles);
-    QCOMPARE(layout.folderSettingsData(0, -1).value(QStringLiteral("extensions")).toString(),
-             QStringLiteral("txt"));
+    const QVariantMap saved = layout.folderSettingsData(0, -1);
+    QCOMPARE(saved.value(QStringLiteral("path")).toString(), absoluteFiles);
+    QCOMPARE(saved.value(QStringLiteral("paths")).toList().size(), 1);
+    QCOMPARE(saved.value(QStringLiteral("paths")).toList().at(0).toString(), absoluteFiles);
+    QCOMPARE(saved.value(QStringLiteral("extensions")).toString(), QStringLiteral("txt"));
+    QVERIFY(saved.value(QStringLiteral("recursive")).toBool());
 }
 
 void TestDesktopLayout::folderSettingsContainerAndPersistence()
@@ -2318,10 +2390,17 @@ void TestDesktopLayout::folderSettingsContainerAndPersistence()
                            QDateTime(QDate(2025, 1, 10), QTime(12, 0))));
     QVERIFY(createTestFile(files.filePath(QStringLiteral("beta.PNG")), 2048,
                            QDateTime(QDate(2025, 2, 15), QTime(12, 0))));
+    const QString secondDir = dir.filePath(QStringLiteral("second"));
+    QVERIFY(QDir().mkpath(QDir(secondDir).filePath(QStringLiteral("sub"))));
+    QVERIFY(createTestFile(QDir(secondDir).filePath(QStringLiteral("gamma.txt")), 256,
+                           QDateTime(QDate(2025, 2, 15), QTime(12, 0))));
+    QVERIFY(createTestFile(QDir(secondDir).filePath(QStringLiteral("sub/extra.png")), 512,
+                           QDateTime(QDate(2025, 2, 15), QTime(12, 0))));
     const QString absoluteFiles = QFileInfo(filesDir).absoluteFilePath();
+    const QString absoluteSecond = QFileInfo(secondDir).absoluteFilePath();
     const QString configPath = dir.filePath(QStringLiteral("desktop.json"));
 
-    DesktopLayout layout(configPath, testPluginDirectory());
+    DesktopLayout layout(configPath, testTemplateDirectory());
     // 外部拖入文件夹创建并绑定路径（落点 72,72 使 96×96 图标左上角为 24,24），再设置扩展名过滤
     QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(filesDir)}, 72.0, 72.0, 1000.0, 800.0), 1);
     QVERIFY(layout.applyFolderSettings(
@@ -2342,39 +2421,54 @@ void TestDesktopLayout::folderSettingsContainerAndPersistence()
              QStringLiteral("folder"));
     QCOMPARE(children.at(0).toMap().value(QStringLiteral("folderEntries")).toList().size(), 1);
 
-    // 修改容器内文件夹设置：子项列表与持久化 filter 立即更新
+    // 修改容器内文件夹设置：多目录 + 递归 + 过滤，子项列表与持久化立即更新
     QVariantMap result = layout.applyFolderSettings(
-        0, 0, {{QStringLiteral("path"), absoluteFiles},
-               {QStringLiteral("extensions"), QStringLiteral("png")}});
+        0, 0, {{QStringLiteral("paths"), QVariantList{absoluteFiles, absoluteSecond}},
+               {QStringLiteral("extensions"), QStringLiteral("png")},
+               {QStringLiteral("recursive"), true}});
     QVERIFY(result.value(QStringLiteral("ok")).toBool());
     children = layout.data(layout.index(0, 0), DesktopLayout::ChildrenRole).toList();
     const QVariantList childEntries =
         children.at(0).toMap().value(QStringLiteral("folderEntries")).toList();
-    QCOMPARE(childEntries.size(), 1);
-    QCOMPARE(childEntries.at(0).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("beta.PNG"));
+    QCOMPARE(entryNames(childEntries),
+             (QStringList{QStringLiteral("beta.PNG"), QStringLiteral("sub"),
+                          QStringLiteral("extra.png")}));
     QCOMPARE(layout.folderSettingsData(0, 0).value(QStringLiteral("extensions")).toString(),
              QStringLiteral("png"));
-    const QJsonArray persistedChildren =
-        readFirstItem(configPath).value(QStringLiteral("children")).toArray();
-    QCOMPARE(persistedChildren.at(0)
-                 .toObject()
-                 .value(QStringLiteral("filter"))
+    QVERIFY(layout.folderSettingsData(0, 0).value(QStringLiteral("recursive")).toBool());
+    QCOMPARE(layout.folderSettingsData(0, 0).value(QStringLiteral("paths")).toList().size(), 2);
+    const QJsonObject persistedFolder =
+        readFirstItem(configPath).value(QStringLiteral("children")).toArray().at(0).toObject();
+    QCOMPARE(persistedFolder.value(QStringLiteral("path")).toString(), absoluteFiles);
+    QCOMPARE(persistedFolder.value(QStringLiteral("paths")).toArray().size(), 2);
+    QCOMPARE(persistedFolder.value(QStringLiteral("paths")).toArray().at(0).toString(),
+             absoluteFiles);
+    QCOMPARE(persistedFolder.value(QStringLiteral("paths")).toArray().at(1).toString(),
+             absoluteSecond);
+    QCOMPARE(persistedFolder.value(QStringLiteral("filter"))
                  .toObject()
                  .value(QStringLiteral("extensions"))
                  .toArray()
                  .at(0)
                  .toString(),
              QStringLiteral("png"));
+    QVERIFY(persistedFolder.value(QStringLiteral("filter"))
+                .toObject()
+                .value(QStringLiteral("recursive"))
+                .toBool());
 
     {
-        DesktopLayout reloaded(configPath, testPluginDirectory());
+        DesktopLayout reloaded(configPath, testTemplateDirectory());
         QCOMPARE(reloaded.rowCount(), 1);
         const QVariantMap settings = reloaded.folderSettingsData(0, 0);
         QCOMPARE(settings.value(QStringLiteral("path")).toString(), absoluteFiles);
+        QCOMPARE(settings.value(QStringLiteral("paths")).toList().size(), 2);
+        QCOMPARE(settings.value(QStringLiteral("paths")).toList().at(1).toString(),
+                 absoluteSecond);
         QCOMPARE(settings.value(QStringLiteral("extensions")).toString(), QStringLiteral("png"));
+        QVERIFY(settings.value(QStringLiteral("recursive")).toBool());
 
-        // 把文件夹子项拖出容器：容器只剩 clock 析构为顶层，文件夹恢复顶层且保留路径与过滤
+        // 把文件夹子项拖出容器：容器只剩 clock 析构为顶层，文件夹恢复顶层且保留目录列表与过滤
         reloaded.finishChildDrag(0, 0, 700.0, 500.0, 1000.0, 800.0);
         QCOMPARE(reloaded.rowCount(), 2);
         int folderRow = -1;
@@ -2385,18 +2479,18 @@ void TestDesktopLayout::folderSettingsContainerAndPersistence()
             }
         }
         QVERIFY(folderRow >= 0);
-        QCOMPARE(reloaded.folderSettingsData(folderRow, -1)
-                     .value(QStringLiteral("extensions"))
-                     .toString(),
-                 QStringLiteral("png"));
+        const QVariantMap detached = reloaded.folderSettingsData(folderRow, -1);
+        QCOMPARE(detached.value(QStringLiteral("extensions")).toString(), QStringLiteral("png"));
+        QVERIFY(detached.value(QStringLiteral("recursive")).toBool());
+        QCOMPARE(detached.value(QStringLiteral("paths")).toList().size(), 2);
         const QVariantList detachedEntries =
             reloaded.data(reloaded.index(folderRow, 0), DesktopLayout::FolderEntriesRole).toList();
-        QCOMPARE(detachedEntries.size(), 1);
-        QCOMPARE(detachedEntries.at(0).toMap().value(QStringLiteral("name")).toString(),
-                 QStringLiteral("beta.PNG"));
+        QCOMPARE(entryNames(detachedEntries),
+                 (QStringList{QStringLiteral("beta.PNG"), QStringLiteral("sub"),
+                              QStringLiteral("extra.png")}));
     }
 
-    DesktopLayout again(configPath, testPluginDirectory());
+    DesktopLayout again(configPath, testTemplateDirectory());
     QCOMPARE(again.rowCount(), 2);
     int folderRow = -1;
     for (int i = 0; i < again.rowCount(); ++i) {
@@ -2406,15 +2500,434 @@ void TestDesktopLayout::folderSettingsContainerAndPersistence()
         }
     }
     QVERIFY(folderRow >= 0);
-    QCOMPARE(again.folderSettingsData(folderRow, -1)
-                 .value(QStringLiteral("extensions"))
-                 .toString(),
+    const QVariantMap reloadedSettings = again.folderSettingsData(folderRow, -1);
+    QCOMPARE(reloadedSettings.value(QStringLiteral("extensions")).toString(),
              QStringLiteral("png"));
+    QVERIFY(reloadedSettings.value(QStringLiteral("recursive")).toBool());
+    QCOMPARE(reloadedSettings.value(QStringLiteral("paths")).toList().size(), 2);
     const QVariantList reloadedEntries =
         again.data(again.index(folderRow, 0), DesktopLayout::FolderEntriesRole).toList();
-    QCOMPARE(reloadedEntries.size(), 1);
-    QCOMPARE(reloadedEntries.at(0).toMap().value(QStringLiteral("name")).toString(),
-             QStringLiteral("beta.PNG"));
+    QCOMPARE(entryNames(reloadedEntries),
+             (QStringList{QStringLiteral("beta.PNG"), QStringLiteral("sub"),
+                          QStringLiteral("extra.png")}));
+}
+
+void TestDesktopLayout::folderMultiPathMergingDedupeAndLimit()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QDateTime modified(QDate(2025, 4, 1), QTime(12, 0));
+
+    const QString rootADir = dir.filePath(QStringLiteral("rootA"));
+    const QDir rootA(rootADir);
+    QVERIFY(QDir().mkpath(rootA.filePath(QStringLiteral("sub/deep"))));
+    QVERIFY(createTestFile(rootA.filePath(QStringLiteral("a.txt")), 16, modified));
+    QVERIFY(createTestFile(rootA.filePath(QStringLiteral("sub/note.txt")), 16, modified));
+    QVERIFY(createTestFile(rootA.filePath(QStringLiteral("sub/skip.log")), 16, modified));
+    QVERIFY(createTestFile(rootA.filePath(QStringLiteral("sub/deep/deep.txt")), 16, modified));
+    QVERIFY(createTestFile(rootA.filePath(QStringLiteral("z.txt")), 16, modified));
+
+    const QString rootBDir = dir.filePath(QStringLiteral("rootB"));
+    const QDir rootB(rootBDir);
+    QVERIFY(QDir().mkpath(rootBDir));
+    QVERIFY(createTestFile(rootB.filePath(QStringLiteral("b.png")), 16, modified));
+    QVERIFY(createTestFile(rootB.filePath(QStringLiteral("c.txt")), 16, modified));
+
+    const QString absoluteA = QFileInfo(rootADir).absoluteFilePath();
+    const QString absoluteB = QFileInfo(rootBDir).absoluteFilePath();
+    const QString configPath = dir.filePath(QStringLiteral("desktop.json"));
+    DesktopLayout layout(configPath, testTemplateDirectory());
+    QCOMPARE(layout.dropUrls({QUrl::fromLocalFile(rootADir)}, 72.0, 72.0, 1000.0, 800.0), 1);
+
+    // 多目录按配置顺序合并：先 rootA（子文件夹条目始终显示）再 rootB，非递归不展示子目录内容
+    QVariantMap result = layout.applyFolderSettings(
+        0, -1, {{QStringLiteral("paths"), QVariantList{absoluteA, absoluteB}},
+                {QStringLiteral("extensions"), QStringLiteral("txt")}});
+    QVERIFY(result.value(QStringLiteral("ok")).toBool());
+    QVariantMap settings = layout.folderSettingsData(0, -1);
+    QCOMPARE(settings.value(QStringLiteral("path")).toString(), absoluteA);
+    QCOMPARE(settings.value(QStringLiteral("paths")).toList().size(), 2);
+    QCOMPARE(settings.value(QStringLiteral("paths")).toList().at(1).toString(), absoluteB);
+    QVERIFY(!settings.value(QStringLiteral("recursive")).toBool());
+    QCOMPARE(entryNames(layout.data(layout.index(0, 0), DesktopLayout::FolderEntriesRole).toList()),
+             (QStringList{QStringLiteral("a.txt"), QStringLiteral("sub"), QStringLiteral("z.txt"),
+                          QStringLiteral("c.txt")}));
+    QJsonObject persisted = readFirstItem(configPath);
+    QCOMPARE(persisted.value(QStringLiteral("path")).toString(), absoluteA);
+    QCOMPARE(persisted.value(QStringLiteral("paths")).toArray().size(), 2);
+    QCOMPARE(persisted.value(QStringLiteral("paths")).toArray().at(0).toString(), absoluteA);
+    QCOMPARE(persisted.value(QStringLiteral("paths")).toArray().at(1).toString(), absoluteB);
+    QCOMPARE(persisted.value(QStringLiteral("filter"))
+                 .toObject()
+                 .value(QStringLiteral("extensions"))
+                 .toArray()
+                 .size(),
+             1);
+    QVERIFY(!persisted.value(QStringLiteral("filter"))
+                 .toObject()
+                 .contains(QStringLiteral("recursive")));
+
+    // 勾选递归：各目录按深度优先遍历，子文件夹与其内匹配文件紧随其父目录出现
+    result = layout.applyFolderSettings(
+        0, -1, {{QStringLiteral("paths"), QVariantList{absoluteA, absoluteB}},
+                {QStringLiteral("extensions"), QStringLiteral("txt")},
+                {QStringLiteral("recursive"), true}});
+    QVERIFY(result.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(entryNames(layout.data(layout.index(0, 0), DesktopLayout::FolderEntriesRole).toList()),
+             (QStringList{QStringLiteral("a.txt"), QStringLiteral("sub"),
+                          QStringLiteral("deep"), QStringLiteral("deep.txt"),
+                          QStringLiteral("note.txt"), QStringLiteral("z.txt"),
+                          QStringLiteral("c.txt")}));
+    persisted = readFirstItem(configPath);
+    QVERIFY(persisted.value(QStringLiteral("filter"))
+                .toObject()
+                .value(QStringLiteral("recursive"))
+                .toBool());
+
+    // 目录互为父子（rootA 与 rootA/sub）时按规范路径防重复遍历，条目不重复
+    result = layout.applyFolderSettings(
+        0, -1,
+        {{QStringLiteral("paths"), QVariantList{absoluteA, QFileInfo(rootA.filePath(
+                                                           QStringLiteral("sub"))).absoluteFilePath()}},
+         {QStringLiteral("extensions"), QStringLiteral("txt")},
+         {QStringLiteral("recursive"), true}});
+    QVERIFY(result.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(entryNames(layout.data(layout.index(0, 0), DesktopLayout::FolderEntriesRole).toList()),
+             (QStringList{QStringLiteral("a.txt"), QStringLiteral("sub"),
+                          QStringLiteral("deep"), QStringLiteral("deep.txt"),
+                          QStringLiteral("note.txt"), QStringLiteral("z.txt")}));
+
+    // 调整目录顺序切换主目录：名称与图标随主目录更新，条目按 rootB 在前合并
+    result = layout.applyFolderSettings(
+        0, -1, {{QStringLiteral("paths"), QVariantList{absoluteB, absoluteA}},
+                {QStringLiteral("extensions"), QStringLiteral("png, txt")},
+                {QStringLiteral("recursive"), false}});
+    QVERIFY(result.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::PluginNameRole).toString(),
+             QStringLiteral("rootB"));
+    QCOMPARE(entryNames(layout.data(layout.index(0, 0), DesktopLayout::FolderEntriesRole).toList()),
+             (QStringList{QStringLiteral("b.png"), QStringLiteral("c.txt"),
+                          QStringLiteral("a.txt"), QStringLiteral("sub"),
+                          QStringLiteral("z.txt")}));
+    persisted = readFirstItem(configPath);
+    QCOMPARE(persisted.value(QStringLiteral("path")).toString(), absoluteB);
+    QCOMPARE(persisted.value(QStringLiteral("paths")).toArray().size(), 2);
+    QCOMPARE(persisted.value(QStringLiteral("paths")).toArray().at(0).toString(), absoluteB);
+    QCOMPARE(persisted.value(QStringLiteral("paths")).toArray().at(1).toString(), absoluteA);
+
+    // 条目总量上限 100：每个目录内按名称忽略大小写排序，超出部分截断
+    const QString manyDir = dir.filePath(QStringLiteral("many"));
+    QVERIFY(QDir().mkpath(manyDir));
+    for (int i = 0; i < 105; ++i) {
+        QVERIFY(createTestFile(QDir(manyDir).filePath(
+                                   QStringLiteral("f%1.txt").arg(i, 3, 10, QLatin1Char('0'))),
+                               16, modified));
+    }
+    const QString absoluteMany = QFileInfo(manyDir).absoluteFilePath();
+    result = layout.applyFolderSettings(0, -1, {{QStringLiteral("paths"),
+                                                 QVariantList{absoluteMany}},
+                                                {QStringLiteral("extensions"), QString()}});
+    QVERIFY(result.value(QStringLiteral("ok")).toBool());
+    const QVariantList limited =
+        layout.data(layout.index(0, 0), DesktopLayout::FolderEntriesRole).toList();
+    QCOMPARE(limited.size(), 100);
+    QCOMPARE(limited.first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("f000.txt"));
+    QCOMPARE(limited.last().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("f099.txt"));
+    // 单目录时仅写 path，不写 paths 数组
+    persisted = readFirstItem(configPath);
+    QCOMPARE(persisted.value(QStringLiteral("path")).toString(), absoluteMany);
+    QVERIFY(!persisted.contains(QStringLiteral("paths")));
+
+    // 旧版配置仅含单 path 与旧 filter 字段：加载后 paths 回退单元素、recursive 默认关闭
+    const QString legacyPath = dir.filePath(QStringLiteral("legacy.json"));
+    QJsonObject legacyFilter;
+    QJsonArray legacyExtensions;
+    legacyExtensions.append(QStringLiteral("txt"));
+    legacyFilter.insert(QStringLiteral("extensions"), legacyExtensions);
+    QJsonObject legacyItem;
+    legacyItem.insert(QStringLiteral("pluginId"), QStringLiteral("folder"));
+    legacyItem.insert(QStringLiteral("x"), 24.0);
+    legacyItem.insert(QStringLiteral("y"), 24.0);
+    legacyItem.insert(QStringLiteral("width"), 96.0);
+    legacyItem.insert(QStringLiteral("height"), 96.0);
+    legacyItem.insert(QStringLiteral("path"), absoluteA);
+    legacyItem.insert(QStringLiteral("filter"), legacyFilter);
+    QJsonArray legacyItems;
+    legacyItems.append(legacyItem);
+    QJsonObject legacyRoot;
+    legacyRoot.insert(QStringLiteral("version"), 1);
+    legacyRoot.insert(QStringLiteral("items"), legacyItems);
+    QVERIFY(writeDesktopJson(legacyPath, QJsonDocument(legacyRoot).toJson()));
+    DesktopLayout legacyLayout(legacyPath, testTemplateDirectory());
+    QCOMPARE(legacyLayout.rowCount(), 1);
+    const QVariantMap legacySettings = legacyLayout.folderSettingsData(0, -1);
+    QCOMPARE(legacySettings.value(QStringLiteral("path")).toString(), absoluteA);
+    QCOMPARE(legacySettings.value(QStringLiteral("paths")).toList().size(), 1);
+    QCOMPARE(legacySettings.value(QStringLiteral("paths")).toList().at(0).toString(), absoluteA);
+    QCOMPARE(legacySettings.value(QStringLiteral("extensions")).toString(),
+             QStringLiteral("txt"));
+    QVERIFY(!legacySettings.value(QStringLiteral("recursive")).toBool());
+    QCOMPARE(entryNames(
+                 legacyLayout.data(legacyLayout.index(0, 0), DesktopLayout::FolderEntriesRole)
+                     .toList()),
+             (QStringList{QStringLiteral("a.txt"), QStringLiteral("sub"),
+                          QStringLiteral("z.txt")}));
+}
+
+void TestDesktopLayout::instancesUniqueAndCleanedOnRemove()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("desktop.json"));
+    const QString pluginRoot = dir.filePath(QStringLiteral("plugins"));
+    QString firstId;
+    QString secondId;
+    {
+        DesktopLayout layout(path, testTemplateDirectory());
+        layout.addPlugin(QStringLiteral("weather"));
+        layout.addPlugin(QStringLiteral("weather"));
+        QCOMPARE(layout.rowCount(), 2);
+
+        // 同一模板可添加多次：各自生成唯一 instanceId 与独立实例目录
+        firstId = layout.data(layout.index(0, 0), DesktopLayout::InstanceIdRole).toString();
+        secondId = layout.data(layout.index(1, 0), DesktopLayout::InstanceIdRole).toString();
+        QVERIFY(firstId.startsWith(QStringLiteral("weather-")));
+        QVERIFY(secondId.startsWith(QStringLiteral("weather-")));
+        QVERIFY(firstId != secondId);
+        QStringList expectedIds{firstId, secondId};
+        expectedIds.sort();
+        QCOMPARE(instanceDirectories(pluginRoot), expectedIds);
+        QVERIFY(QFileInfo::exists(
+            QDir(pluginRoot).filePath(firstId + QStringLiteral("/WeatherWidget.qml"))));
+        QVERIFY(QFileInfo::exists(
+            QDir(pluginRoot).filePath(secondId + QStringLiteral("/WeatherWidget.qml"))));
+        const QUrl firstSource =
+            layout.data(layout.index(0, 0), DesktopLayout::WidgetSourceRole).toUrl();
+        const QUrl secondSource =
+            layout.data(layout.index(1, 0), DesktopLayout::WidgetSourceRole).toUrl();
+        QVERIFY(firstSource.isLocalFile());
+        QVERIFY(secondSource.isLocalFile());
+        QVERIFY(firstSource != secondSource);
+
+        const QJsonArray items = readRootObject(path).value(QStringLiteral("items")).toArray();
+        QCOMPARE(items.at(0).toObject().value(QStringLiteral("instanceId")).toString(), firstId);
+        QCOMPARE(items.at(1).toObject().value(QStringLiteral("instanceId")).toString(), secondId);
+    }
+
+    // 重载读取已持久化的实例，不再重复复制模板
+    DesktopLayout reloaded(path, testTemplateDirectory());
+    QCOMPARE(reloaded.rowCount(), 2);
+    QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::InstanceIdRole).toString(),
+             firstId);
+    QCOMPARE(reloaded.data(reloaded.index(1, 0), DesktopLayout::InstanceIdRole).toString(),
+             secondId);
+    QStringList expectedIds{firstId, secondId};
+    expectedIds.sort();
+    QCOMPARE(instanceDirectories(pluginRoot), expectedIds);
+
+    // 删除顶层插件只清理它自己的实例目录，其余实例保持不变
+    reloaded.removeItem(0);
+    QCOMPARE(reloaded.rowCount(), 1);
+    QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::InstanceIdRole).toString(),
+             secondId);
+    QCOMPARE(instanceDirectories(pluginRoot), QStringList({secondId}));
+    const QJsonArray remaining = readRootObject(path).value(QStringLiteral("items")).toArray();
+    QCOMPARE(remaining.size(), 1);
+    QCOMPARE(remaining.at(0).toObject().value(QStringLiteral("instanceId")).toString(),
+             secondId);
+
+    reloaded.removeItem(0);
+    QCOMPARE(reloaded.rowCount(), 0);
+    QVERIFY(instanceDirectories(pluginRoot).isEmpty());
+}
+
+void TestDesktopLayout::legacyMigrationBackfillsInstanceIds()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("desktop.json"));
+    const QString pluginRoot = dir.filePath(QStringLiteral("plugins"));
+    QVERIFY(writeDesktopJson(
+        path,
+        R"({"version":1,"items":[
+            {"pluginId":"weather","x":24,"y":24},
+            {"pluginId":"container","x":300,"y":24,"children":[
+                {"pluginId":"file"},{"pluginId":"clock"}
+            ]}
+        ]})"));
+
+    // 旧版数据缺 instanceId：加载时模板插件自动复制模板生成实例并回写 version=2；
+    // 文件为内置插件，不生成实例目录也不持久化 instanceId
+    DesktopLayout layout(path, testTemplateDirectory());
+    QCOMPARE(layout.rowCount(), 2);
+    QCOMPARE(layout.activePluginIds(),
+             QStringList({QStringLiteral("clock"), QStringLiteral("container"),
+                          QStringLiteral("file"), QStringLiteral("weather")}));
+    const QString weatherId =
+        layout.data(layout.index(0, 0), DesktopLayout::InstanceIdRole).toString();
+    const QString containerId =
+        layout.data(layout.index(1, 0), DesktopLayout::InstanceIdRole).toString();
+    QVERIFY(weatherId.startsWith(QStringLiteral("weather-")));
+    QVERIFY(containerId.startsWith(QStringLiteral("container-")));
+    const QVariantList children =
+        layout.data(layout.index(1, 0), DesktopLayout::ChildrenRole).toList();
+    QCOMPARE(children.size(), 2);
+    const QString fileChildId = children.at(0).toMap().value(QStringLiteral("instanceId")).toString();
+    const QString clockChildId = children.at(1).toMap().value(QStringLiteral("instanceId")).toString();
+    QVERIFY(fileChildId.isEmpty());
+    QVERIFY(clockChildId.startsWith(QStringLiteral("clock-")));
+    QCOMPARE(instanceDirectories(pluginRoot).size(), 3);
+    QVERIFY(instanceDirectories(pluginRoot).contains(weatherId));
+    QVERIFY(instanceDirectories(pluginRoot).contains(containerId));
+    QVERIFY(instanceDirectories(pluginRoot).contains(clockChildId));
+
+    const QJsonObject persistedRoot = readRootObject(path);
+    QCOMPARE(persistedRoot.value(QStringLiteral("version")).toInt(), 2);
+    const QJsonArray persistedItems = persistedRoot.value(QStringLiteral("items")).toArray();
+    QCOMPARE(persistedItems.size(), 2);
+    QCOMPARE(persistedItems.at(0).toObject().value(QStringLiteral("instanceId")).toString(),
+             weatherId);
+    const QJsonObject persistedContainer = persistedItems.at(1).toObject();
+    QCOMPARE(persistedContainer.value(QStringLiteral("instanceId")).toString(), containerId);
+    const QJsonArray persistedChildren =
+        persistedContainer.value(QStringLiteral("children")).toArray();
+    QVERIFY(!persistedChildren.at(0).toObject().contains(QStringLiteral("instanceId")));
+    QCOMPARE(persistedChildren.at(1).toObject().value(QStringLiteral("instanceId")).toString(),
+             clockChildId);
+
+    // 重载保持原实例 id 与目录引用，不产生新副本
+    DesktopLayout reloaded(path, testTemplateDirectory());
+    QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::InstanceIdRole).toString(),
+             weatherId);
+    QCOMPARE(reloaded.data(reloaded.index(1, 0), DesktopLayout::InstanceIdRole).toString(),
+             containerId);
+    QCOMPARE(instanceDirectories(pluginRoot).size(), 3);
+
+    // 容器删到只剩一个子项：容器实例与已删除子项实例清理，剩余内置文件恢复为顶层且无实例
+    reloaded.removeChild(1, 1);
+    QCOMPARE(reloaded.rowCount(), 2);
+    QCOMPARE(reloaded.data(reloaded.index(1, 0), DesktopLayout::PluginIdRole).toString(),
+             QStringLiteral("file"));
+    QVERIFY(reloaded.data(reloaded.index(1, 0), DesktopLayout::InstanceIdRole).toString().isEmpty());
+    QCOMPARE(reloaded.data(reloaded.index(1, 0), DesktopLayout::PosXRole).toReal(), 300.0);
+    QCOMPARE(reloaded.data(reloaded.index(1, 0), DesktopLayout::PosYRole).toReal(), 24.0);
+    QCOMPARE(instanceDirectories(pluginRoot), QStringList({weatherId}));
+
+    // 删除全部顶层项后实例目录清空
+    reloaded.removeItem(0);
+    reloaded.removeItem(0);
+    QCOMPARE(reloaded.rowCount(), 0);
+    QVERIFY(instanceDirectories(pluginRoot).isEmpty());
+}
+
+void TestDesktopLayout::invalidInstanceEntriesSkippedWithoutOrphans()
+{
+    QTemporaryDir dir;
+    const QString seedPath = dir.filePath(QStringLiteral("seed.json"));
+    const QString pluginRoot = dir.filePath(QStringLiteral("plugins"));
+    QString validWeatherId;
+    QString validClockId;
+    {
+        DesktopLayout seed(seedPath, testTemplateDirectory());
+        seed.addPlugin(QStringLiteral("weather"));
+        seed.addPlugin(QStringLiteral("clock"));
+        validWeatherId = seed.data(seed.index(0, 0), DesktopLayout::InstanceIdRole).toString();
+        validClockId = seed.data(seed.index(1, 0), DesktopLayout::InstanceIdRole).toString();
+    }
+    QCOMPARE(instanceDirectories(pluginRoot), QStringList({validClockId, validWeatherId}));
+
+    // 实例不存在、实例目录后缀非法、插件 id 与实例清单不匹配均跳过，仅保留合法条目
+    const QString path = dir.filePath(QStringLiteral("desktop.json"));
+    QVERIFY(writeDesktopJson(
+        path,
+        QStringLiteral(
+            R"({"version":2,"items":[
+                {"pluginId":"weather","instanceId":"weather-00000000","x":24,"y":24},
+                {"pluginId":"file","instanceId":"file-bad", "x":60,"y":60},
+                {"pluginId":"clock","instanceId":"%1","x":80,"y":80},
+                {"pluginId":"weather","instanceId":"%2","x":200,"y":200}
+            ]})")
+            .arg(validWeatherId, validWeatherId)
+            .toUtf8()));
+    DesktopLayout layout(path, testTemplateDirectory());
+    QCOMPARE(layout.rowCount(), 1);
+    QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::PluginIdRole).toString(),
+             QStringLiteral("weather"));
+    QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::InstanceIdRole).toString(),
+             validWeatherId);
+    QCOMPARE(layout.data(layout.index(0, 0), DesktopLayout::PosXRole).toReal(), 200.0);
+    QCOMPARE(instanceDirectories(pluginRoot), QStringList({validClockId, validWeatherId}));
+
+    // 容器自身实例无效时回滚为旧子项新安装的实例，不遗留孤儿目录
+    const QString containerPath = dir.filePath(QStringLiteral("bad-container.json"));
+    QVERIFY(writeDesktopJson(
+        containerPath,
+        R"({"version":2,"items":[
+            {"pluginId":"container","instanceId":"container-deadbeef","x":10,"y":10,"children":[
+                {"pluginId":"file"},{"pluginId":"clock"}
+            ]}
+        ]})"));
+    DesktopLayout broken(containerPath, testTemplateDirectory());
+    QCOMPARE(broken.rowCount(), 0);
+    QVERIFY(broken.activePluginIds().isEmpty());
+    QCOMPARE(instanceDirectories(pluginRoot), QStringList({validClockId, validWeatherId}));
+}
+
+void TestDesktopLayout::instanceManifestOverridesTemplate()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString templates = dir.filePath(QStringLiteral("templates"));
+    const QString templateDir = QDir(templates).filePath(QStringLiteral("weather"));
+    QVERIFY(QDir().mkpath(templateDir));
+    QVERIFY(QFile::copy(
+        QDir(testTemplateDirectory()).filePath(QStringLiteral("weather/WeatherWidget.qml")),
+        QDir(templateDir).filePath(QStringLiteral("WeatherWidget.qml"))));
+    QVERIFY(QFile::copy(
+        QDir(testTemplateDirectory()).filePath(QStringLiteral("weather/plugin.json")),
+        QDir(templateDir).filePath(QStringLiteral("plugin.json"))));
+
+    const QString path = dir.filePath(QStringLiteral("desktop.json"));
+    const QString pluginRoot = dir.filePath(QStringLiteral("plugins"));
+    QString instanceId;
+    {
+        DesktopLayout layout(path, templates);
+        layout.addPlugin(QStringLiteral("weather"));
+        QCOMPARE(layout.rowCount(), 1);
+        instanceId = layout.data(layout.index(0, 0), DesktopLayout::InstanceIdRole).toString();
+        QVERIFY(!instanceId.isEmpty());
+        QVERIFY(layout.data(layout.index(0, 0), DesktopLayout::TitleBarVisibleRole).toBool());
+        QVERIFY(layout.data(layout.index(0, 0), DesktopLayout::BackgroundVisibleRole).toBool());
+    }
+
+    // 实例清单独立于只读模板：调整实例能力后重载立即生效，模板保持原样
+    const QString instanceDir = QDir(pluginRoot).filePath(instanceId);
+    QVERIFY(QFileInfo::exists(QDir(instanceDir).filePath(QStringLiteral("WeatherWidget.qml"))));
+    QVERIFY(writeDesktopJson(
+        QDir(instanceDir).filePath(QStringLiteral("plugin.json")),
+        R"({"id":"weather","name":"Weather","description":"Placeholder for a weather widget.",
+            "translationContext":"WeatherPlugin","script":"WeatherWidget.qml",
+            "width":220,"height":144,"resizable":true,"minWidth":180,"minHeight":120,
+            "titleBarVisible":"never","backgroundVisible":false,"usesFileIcon":false})"));
+
+    DesktopLayout reloaded(path, templates);
+    QCOMPARE(reloaded.rowCount(), 1);
+    QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::InstanceIdRole).toString(),
+             instanceId);
+    QVERIFY(!reloaded.data(reloaded.index(0, 0), DesktopLayout::TitleBarVisibleRole).toBool());
+    QVERIFY(!reloaded.data(reloaded.index(0, 0), DesktopLayout::BackgroundVisibleRole).toBool());
+    QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::ItemWidthRole).toReal(), 220.0);
+    QCOMPARE(reloaded.data(reloaded.index(0, 0), DesktopLayout::ItemHeightRole).toReal(), 144.0);
+
+    QJsonObject templateManifest;
+    {
+        QFile file(QDir(templateDir).filePath(QStringLiteral("plugin.json")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        templateManifest = QJsonDocument::fromJson(file.readAll()).object();
+    }
+    QCOMPARE(templateManifest.value(QStringLiteral("titleBarVisible")).toString(),
+             QStringLiteral("always"));
+    QVERIFY(templateManifest.value(QStringLiteral("backgroundVisible")).toBool());
 }
 
 QTEST_MAIN(TestDesktopLayout)

@@ -3,11 +3,15 @@
   "name": "Clock",
   "description": "Placeholder for a clock widget.",
   "translationContext": "ClockPlugin",
+  "script": "ClockWidget.qml",
   "width": 188,
   "height": 120,
   "resizable": true,
   "minWidth": 160,
   "minHeight": 100,
   "maxWidth": 0,
-  "maxHeight": 0
+  "maxHeight": 0,
+  "titleBarVisible": "always",
+  "backgroundVisible": true,
+  "usesFileIcon": false
 }
