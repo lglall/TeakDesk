@@ -1,6 +1,6 @@
 # AGENTS.md — TeakDesk 开发公约
 
-TeakDesk 是一款基于 Qt 6 + QML 的跨平台桌面效率工具。当前处于 MVP 阶段，范围只包含：**主窗口（品牌区 + 桌面布局区，可设背景图片与可选特效）、系统托盘（含插件市场入口）、插件市场弹窗（内置占位插件）、设置窗口（左右布局：常规 / 外观，含语言、开机启动、背景图片、材质、颜色、特效）**。桌面布局插件均为独立子项目（`plugins/<id>/`），动态库按需加载：只有已通过插件市场添加、已记录在 `desktop.json` 或自动创建容器所需的插件才加载；首版占位插件为天气、时钟、文件、文件夹与容器（清单 `"container": true`，**容器不能通过插件市场添加，仅由拖动严重重叠自动创建/吸收**，收纳插件并按自动换行网格随内容自适应大小，**容器子项少于两个时立即删除（仅剩一个时恢复为顶层插件并移动到容器原左上角位置）**；自动创建容器只收纳触发创建的两个插件，新容器占用其它插件位置时把其它插件弹开不吸收；容器内子项可拖动按最近槽位更换排列位置，也可拖出成为顶层插件；拖动松手时防重叠：重叠深度 ≤24px 弹开留 8px，>24px 自动建容器/收纳，容器不嵌套）；不实现真实文件打开、时钟走时或天气请求。首要工程约束是**低内存占用、低 CPU 使用**，任何改动不得突破 `docs/PERFORMANCE.md` 的预算。
+TeakDesk 是一款基于 Qt 6 + QML 的跨平台桌面效率工具。当前处于 MVP 阶段，范围只包含：**主窗口（品牌区 + 桌面布局区，可设背景图片与可选特效）、系统托盘（含插件市场入口）、插件市场弹窗（内置占位插件）、设置窗口（左右布局：常规 / 外观，含语言、开机启动、背景图片、材质、颜色、特效）**。桌面布局插件均为独立子项目（`plugins/<id>/`），动态库按需加载：只有已通过插件市场添加、已由外部拖入创建、已记录在 `desktop.json` 或自动创建容器所需的插件才加载；首版占位插件为天气、时钟、文件、文件夹与容器（清单 `"container": true`，**容器不能通过插件市场添加，仅由拖动严重重叠自动创建/吸收**，收纳插件并按自动换行网格随内容自适应大小，**容器子项少于两个时立即删除（仅剩一个时恢复为顶层插件并移动到容器原左上角位置）**；自动创建容器只收纳触发创建的两个插件，新容器占用其它插件位置时把其它插件弹开不吸收；容器内子项可拖动按最近槽位更换排列位置，也可拖出成为顶层插件；拖动松手时防重叠：重叠深度 ≤24px 弹开留 8px，>24px 自动建容器/收纳，容器不嵌套）；插件标题栏是否显示由插件控制（`TeakDeskPlugin::titleBarVisible(width, height)`：文件不显示；文件夹 96×96 图标态不显示、拉大进入列表态显示）；插件市场仅展示天气、时钟（文件、文件夹仅由外部拖入创建，容器不能通过市场添加）；点击文件夹标题栏"设置"弹出文件夹设置对话框（仅设置文件目录与过滤类型，按文件扩展名过滤），文件夹列表态按过滤类型显示真实文件名与系统图标（只读目录元数据，不读取文件内容，上限 100 项）；外部拖入的文件夹自动绑定该路径（默认不过滤），文件自动绑定该文件路径。不实现真实文件打开、文件内容读取、时钟走时或天气请求。首要工程约束是**低内存占用、低 CPU 使用**，任何改动不得突破 `docs/PERFORMANCE.md` 的预算。
 
 ## 文档地图（动手前先读）
 
@@ -27,6 +27,7 @@ TeakDesk 是一款基于 Qt 6 + QML 的跨平台桌面效率工具。当前处�
 7. **设置键固定**：`appearance/themeMode`（light|dark）、`appearance/material`（solid|frosted）、`appearance/effect`（none|aurora|starlight）、`appearance/backgroundImage`（本地路径，空=无图）、`i18n/language`（system|zh_CN|en）、`startup/autoStart`（true|false），取值见 `docs/ARCHITECTURE.md`，不得改名或随意增减；历史 `appearance/backgroundOpacity` 已移除并忽略，历史 `themeMode=system` 回退 `light`，历史 `material` 的 `acrylic` 映射为 `frosted`，`transparent`/`liquidGlass` 回退 `solid`，历史 `shimmer`（流光已移除）与未知 `effect` 回退 `none`。
 8. **写完代码先确认**：每完成一次代码修改（C++ / QML / 测试代码 / 构建或打包脚本）后必须暂停，向用户说明改动并询问是否继续下一步（构建、测试、运行、打包、提交、回写文档等）；只有用户明确同意后才能执行下一步，不得自动继续。
 9. **复用优先**：新增或修改代码前必须先检索现有组件、基类、纯函数、`Theme` 令牌与 C++ 服务，优先复用；同一类窗口壳、标题栏、材质/背景/特效层、设置行等公共结构必须抽成共享 QML 基类或组件（如 `BaseWindow.qml`），差异通过属性/信号/参数定制；同一逻辑或映射集中维护，禁止在多处复制粘贴同类实现。不要为尚未出现的需求过度抽象。
+10. **必要中文注释**：项目重要代码段（关键算法、状态流转、布局/持久化/平台适配/材质特效、复杂绑定与跨模块契约）和重要函数必须写必要的中文注释，说明意图、约束、不变量或“为什么这样做”；不要逐行翻译显而易见的代码。新增或修改代码时同步维护注释，详见 `docs/CODING_STANDARDS.md`。
 
 ## 构建 / 运行 / 测试 / 翻译命令
 
@@ -90,8 +91,8 @@ TeakDesk/
 │  ├─ CMakeLists.txt          # 根项目 add_subdirectory 入口
 │  ├─ weather/                # 天气（可缩放）
 │  ├─ clock/                  # 时钟（可缩放）
-│  ├─ file/                   # 文件（固定尺寸）
-│  ├─ folder/                 # 文件夹（固定尺寸）
+│  ├─ file/                   # 文件（固定尺寸，无标题栏）
+│  ├─ folder/                 # 文件夹（可缩放：96×96 图标态无标题栏 / 拉大列表态有标题栏）
 │  └─ container/              # 容器（固定默认尺寸，自动布局子项）
 ├─ src/
 │  ├─ main.cpp
@@ -112,9 +113,9 @@ TeakDesk/
 
 ## 已知陷阱
 
-- **Win10 没有 Mica，且 AcrylicBlurBehind 拖动发滞**：毛玻璃在 Win10 用 `SetWindowCompositionAttribute` 的 `ACCENT_ENABLE_BLURBEHIND`（GradientColor `0x01000000` 仅启用背景模糊）+ QML 着色层；不要换用 `ACCENT_ENABLE_ACRYLICBLURBEHIND`，它在拖动窗口时逐帧重算模糊，实测明显卡顿。Win11 22H2+ 用 `DWMWA_SYSTEMBACKDROP_TYPE` 的 `TransientWindow`。
+- **Win10 没有 Mica，且 AcrylicBlurBehind 拖动发滞**：毛玻璃在 Win10 用 `SetWindowCompositionAttribute` 的 `ACCENT_ENABLE_BLURBEHIND`（GradientColor `0x01000000` 仅启用背景模糊）+ QML 着色层；不要换用 `ACCENT_ENABLE_ACRYLICBLURBEHIND`，它在拖动窗口时逐帧重算模糊，实测明显卡顿。Win11 22H2+ 用 `DWMWA_SYSTEMBACKDROP_TYPE` 的 `TransientWindow`。**拖动/缩放期间不得关闭或重建原生模糊**（即使使用 `BlurBehind` 也要保持开启，保证拖动全程有真实毛玻璃）且 `GlassSurface` 始终保留 `alphaFrosted` 半透明着色，不得切为不透明（否则毛玻璃失效变纯色）。拖动/缩放必须走 `BaseWindow.startWindowMove()/startResize()` → `WindowManager.beginWindowMove/endWindowMove`，立即置 `windowMoving=true` 暂停 `EffectLayer` 动画（覆盖 Windows 阻塞式移动循环收不到 x/y 事件的问题），结束 200 ms 去抖后清除恢复特效；不得绕过 `startWindowMove`/`startResize` 直接调用 `startSystemMove`/`startSystemResize`。
 - **禁止动画与轮询（默认）**：应用默认不使用任何 QML 动画（曾因液态玻璃循环高光扫过导致设置窗口静置 CPU ≈7%，液态玻璃已整体移除）；唯一白名单是外观页“特效”开启后的 `src/ui/components/EffectLayer.qml`（极光 / 星空，默认 `none` 不实例化任何动画对象，窗口隐藏、最小化或非活动时暂停）。不要引入 `Timer` 轮询或白名单之外的持续重绘。
-- **特效拖动卡顿**：设置窗口打开时它是活动窗口，特效动画会持续重绘，叠加活动窗口拖动会造成卡顿（主窗口在此时非活动反而暂停）。`EffectLayer.qml` 监听宿主窗口 `x`/`y` 变化，位置变化时通过动画 `paused` 属性暂停在当前位置并用单个 250 ms 单次 Timer 去抖，拖动结束后从原进度继续（不重头开始）；仅 EffectLayer 内允许这个单次去抖 Timer，不是轮询。
+- **特效拖动卡顿**：设置窗口打开时它是活动窗口，特效动画会持续重绘，叠加活动窗口拖动会造成卡顿（主窗口在此时非活动反而暂停）。拖动/缩放由 `BaseWindow.startWindowMove()/startResize()` 通知 `WindowManager` 置 `windowMoving=true`，`EffectLayer.hostMoving` 直接暂停动画（覆盖 Windows 阻塞式系统移动循环期间收不到 x/y 事件的场景）；`EffectLayer.qml` 仍保留宿主窗口 `x`/`y` 变化监听与单个 250 ms 单次 Timer 去抖作为回退，拖动结束后从原进度继续（不重头开始）；仅 EffectLayer 内允许这个单次去抖 Timer，不是轮询。
 - **材质切换防闪**：切换材质不能同时改 QML 着色 alpha 与原生毛玻璃开关。开启毛玻璃时先开原生（QML 保持不透明）再延迟 60ms 切 QML alpha；关闭毛玻璃时先让 QML 恢复不透明再延迟 60ms 关原生。`MaterialBackend::applyToWindow(window, theme, material)` 显式接收目标材质，便于两阶段过渡；瞬切时用 `QTimer::singleShot`/单次定时器，不要用轮询。
 - **QML_SINGLETON 搭配静态 `create()` 的陷阱**：C++ 单例若可默认构造（包括构造函数带默认参数导致可无参调用），QML 引擎会直接默认构造而绕过 `create()`，产生第二个实例，QML 绑定收不到 C++ 服务实例的信号（Sprint 4 在 `AppSettings` 上踩过）。所有由 C++ 持有的 QML 单例（`AppSettings`、`ThemeManager`、`MaterialBackend`、`LanguageManager`、`WindowManager`、`DesktopLayout`）构造函数不得带使其可默认构造的默认参数。
 - **Linux 输出名与 QML 模块目录冲突**：`qt_add_qml_module` 已指定独立 `OUTPUT_DIRECTORY`（`TeakDesk_qml_module`），否则 Linux 上无 `.exe` 后缀的 `TeakDesk` 可执行文件会与默认模块目录同名导致链接失败。

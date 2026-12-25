@@ -10,6 +10,7 @@ namespace {
 QIcon trayIcon()
 {
 #ifdef Q_OS_MACOS
+    // macOS 菜单栏使用模板图（自动适配深浅色），由系统按 mask 着色
     QIcon icon;
     icon.addFile(QStringLiteral(":/assets/tray/trayTemplate.png"));
     icon.addFile(QStringLiteral(":/assets/tray/trayTemplate@2x.png"));
@@ -56,6 +57,7 @@ TrayController::TrayController(QObject *parent)
 
 TrayController::~TrayController()
 {
+    // QMenu 无父对象，先在托盘图标上解除引用再手动释放，避免销毁顺序问题
     m_tray->hide();
     m_tray->setContextMenu(nullptr);
     delete m_menu;

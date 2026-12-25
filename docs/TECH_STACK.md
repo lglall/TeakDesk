@@ -29,7 +29,7 @@
 | `Qt6::Core` | 基础、QSettings、QStandardPaths、QLocalServer 依赖（Network） |
 | `Qt6::Gui` | QWindow、QStyleHints、QIcon |
 | `Qt6::Qml` / `Qt6::Quick` | QML 引擎与场景图 |
-| `Qt6::Widgets` | **仅**用于 `QSystemTrayIcon` 与 `QMenu`（不显示任何 QWidget） |
+| `Qt6::Widgets` | **仅**用于 `QSystemTrayIcon`、`QMenu`、`QFileDialog`（背景图片选择）与 `QFileIconProvider`（文件/文件夹系统图标，不显示任何 QWidget） |
 | `Qt6::Network` | 仅用于 `QLocalServer` / `QLocalSocket` 单实例 |
 | `Qt6::LinguistTools` | 构建期 `qt_add_translations` / lrelease |
 | `Qt6::Test` | 仅测试目标链接 |
@@ -68,7 +68,7 @@ TeakDesk/
 ├─ src/
 │  ├─ main.cpp
 │  ├─ app/        AppController · SingleInstanceGuard · TrayController · WindowManager
-│  ├─ core/       AppSettings · ThemeManager · LanguageManager · MaterialBackend · DesktopLayout · DesktopPlacement · DesktopSnap · DesktopResize · PluginRegistry
+│  ├─ core/       AppSettings · ThemeManager · LanguageManager · MaterialBackend · DesktopLayout · DesktopPlacement · DesktopSnap · DesktopResize · PluginRegistry · FileIconProvider
 │  ├─ plugin/     TeakDeskPlugin.h（宿主/插件共享接口）
 │  ├─ platform/   win/ · mac/ · linux/
 │  └─ ui/         MainWindow.qml · SettingsWindow.qml · PluginMarketWindow.qml · Theme.qml · components/（含 BaseWindow.qml、DesktopItem.qml、DesktopContainer.qml、DesktopResizeHandle.qml、PluginTitleBar.qml、PluginPlaceholder.qml）

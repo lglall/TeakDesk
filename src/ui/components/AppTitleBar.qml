@@ -13,13 +13,14 @@ Item {
 
     implicitHeight: 40
 
+    // 窗口标题栏：拖动经宿主 BaseWindow.startWindowMove 包裹 startSystemMove，保留原生吸附/DPI 行为
     MouseArea {
         id: dragArea
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton
         onPressed: function(mouse) {
             if (root.windowRef)
-                root.windowRef.startSystemMove()
+                root.windowRef.startWindowMove()
         }
     }
 

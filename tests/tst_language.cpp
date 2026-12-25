@@ -1,3 +1,4 @@
+// 覆盖语言解析规则：固定语言与 system 按系统 UI 语言列表回退
 #include <QtTest>
 
 #include "LanguageManager.h"

@@ -22,6 +22,8 @@ Item {
     implicitHeight: 32
     activeFocusOnTab: true
 
+    // 不使用 QtQuick.Controls，自绘下拉框：弹层动态挂到 Window.contentItem 顶层，
+    // 关闭/隐藏/销毁时同步移除弹层，避免浮层残留在窗口上层
     function openPopup() {
         const win = Window.window
         if (opened || !win)
@@ -151,6 +153,7 @@ Item {
             z: 1000
 
             function activate() {
+                // 弹层坐标系与窗口内容区一致，按控件底部定位面板并把键盘焦点交给列表
                 if (!dropdown)
                     return
                 const point = dropdown.mapToItem(popupLayer, 0, dropdown.height + Theme.space1)
@@ -178,6 +181,7 @@ Item {
                 border.color: Theme.borderSubtle
                 border.width: 1
 
+                // 面板内吞掉鼠标事件，防止点击选项时穿透到外层关闭遮罩
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.AllButtons

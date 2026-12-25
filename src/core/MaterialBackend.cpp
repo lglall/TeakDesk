@@ -53,6 +53,7 @@ MaterialBackend::EffectiveMaterial MaterialBackend::expectedMaterial(const QStri
 MaterialBackend::EffectiveMaterial MaterialBackend::resolveMaterial(const QString &requested,
                                                                     const Capabilities &capabilities)
 {
+    // 无合成器回退纯色；有合成器但无原生模糊时降级为 QML 模拟毛玻璃（Linux）
     if (requested == QLatin1String("frosted") || requested == QLatin1String("acrylic")) {
         if (!capabilities.compositing)
             return EffectiveMaterial::Solid;

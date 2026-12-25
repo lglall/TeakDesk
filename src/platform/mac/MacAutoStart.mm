@@ -19,6 +19,7 @@ QString plistFilePath()
 
 bool AutoStart::setEnabled(bool enabled)
 {
+    // LaunchAgent 按用户级 plist 注册；禁用即删除文件，重复禁用也视为成功
     const QString path = plistFilePath();
     if (!enabled)
         return !QFile::exists(path) || QFile::remove(path);

@@ -9,6 +9,7 @@ struct AxisSnap {
     bool snapped = false;
 };
 
+// 单轴吸附：在阈值内寻找与相邻组件左/中/右或视口边界最近的吸附线，边对边吸附会额外留出 gap
 AxisSnap snapAxis(qreal position, qreal size, qreal viewportSize,
                   const QList<QPair<qreal, qreal>> &otherSpans, qreal threshold, qreal gap)
 {
@@ -33,6 +34,7 @@ AxisSnap snapAxis(qreal position, qreal size, qreal viewportSize,
         const qreal otherCenter = otherLeft + span.second / 2.0;
         const qreal otherRight = otherLeft + span.second;
 
+        // 边对边：移动边与对方边保持 gap 间距（左贴右/右贴左等）
         consider(movingLeft, otherLeft);
         consider(movingLeft, otherCenter);
         consider(movingLeft, otherRight + inset);
@@ -44,6 +46,7 @@ AxisSnap snapAxis(qreal position, qreal size, qreal viewportSize,
         consider(movingRight, otherRight);
     }
 
+    // 桌面边界：左/右留 gap，水平中线精确对齐
     consider(movingLeft, inset);
     consider(movingCenter, viewportSize / 2.0);
     consider(movingRight, viewportSize - inset);
@@ -61,6 +64,7 @@ namespace DesktopSnap {
 Result snap(const QRectF &moving, const QList<QRectF> &others, const QSizeF &viewport,
             qreal threshold, qreal gap)
 {
+    // 分别计算 X/Y 吸附偏移，最后统一夹取到视口内，保证不越过 8px 安全边距
     QList<QPair<qreal, qreal>> xSpans;
     QList<QPair<qreal, qreal>> ySpans;
     xSpans.reserve(others.size());

@@ -53,8 +53,19 @@ BaseWindow {
         }
 
         DesktopSurface {
+            id: surface
             Layout.fillWidth: true
             Layout.fillHeight: true
+        }
+    }
+
+    // 接收资源管理器等外部来源的文件拖放：此处只转发 URL 与落点，类型判定与定位避让由 C++ 处理
+    DropArea {
+        id: externalDrop
+        anchors.fill: parent
+        onDropped: function(drop) {
+            if (drop.hasUrls)
+                surface.handleExternalDrop(drop.urls, externalDrop, drop.x, drop.y)
         }
     }
 }

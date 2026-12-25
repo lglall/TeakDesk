@@ -1,3 +1,4 @@
+// 覆盖 AppSettings 默认值、信号、历史值兼容回退（材质/主题/文件路径）与写盘恢复
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>

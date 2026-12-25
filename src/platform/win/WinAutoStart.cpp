@@ -13,6 +13,7 @@ constexpr auto kValueName = "TeakDesk";
 
 bool AutoStart::setEnabled(bool enabled)
 {
+    // 仅操作当前用户 HKCU 的 Run 键，避免修改系统级注册表；路径加引号兼容空格
     QSettings run(QString::fromLatin1(kRunKey), QSettings::NativeFormat);
     if (enabled) {
         const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());

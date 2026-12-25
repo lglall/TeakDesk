@@ -5,7 +5,7 @@
   "translationContext": "FolderPlugin",
   "width": 96,
   "height": 96,
-  "resizable": false,
+  "resizable": true,
   "minWidth": 96,
   "minHeight": 96,
   "maxWidth": 0,

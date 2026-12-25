@@ -10,6 +10,8 @@ Item {
     readonly property string materialKey: MaterialBackend.effectiveMaterial
     readonly property bool hasImage: backgroundImage.toString() !== ""
 
+    // 材质着色层始终保持半透明；原生模糊由 MaterialBackend 持续开启（拖动期间也不关闭），
+    // 保证窗口拖动/缩放时仍有真实毛玻璃且不会变成实心纯色
     readonly property real fillAlpha: materialKey === "frosted" ? Theme.alphaFrosted
                                     : materialKey === "frostedDegraded" ? Theme.alphaFrostedDegraded
                                     : 1.0

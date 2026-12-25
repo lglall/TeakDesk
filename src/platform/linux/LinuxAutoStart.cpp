@@ -19,6 +19,7 @@ QString autostartFilePath()
 
 bool AutoStart::setEnabled(bool enabled)
 {
+    // XDG autostart：写入 ~/.config/autostart/teakdesk.desktop；Exec 路径加引号兼容空格
     const QString path = autostartFilePath();
     if (!enabled)
         return !QFile::exists(path) || QFile::remove(path);

@@ -65,6 +65,15 @@ add_dependencies(tst_desktoplayout
     teakdesk_plugin_folder
     teakdesk_plugin_container
 )
+# 名称换行高度计算依赖 QFont/QTextLayout（需 QGuiApplication），无人值守环境统一走 offscreen 平台
+if(WIN32)
+    # Windows offscreen 平台不会自动加载系统字体，需显式指定字体目录，否则换行测量失真
+    set_tests_properties(tst_desktoplayout PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_FONTDIR=C:/Windows/Fonts"
+    )
+else()
+    set_tests_properties(tst_desktoplayout PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
 
 teakdesk_add_test(tst_plugins
     ${CMAKE_SOURCE_DIR}/src/core/PluginRegistry.h

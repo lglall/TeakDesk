@@ -19,6 +19,7 @@ LanguageManager *LanguageManager::create(QQmlEngine *engine, QJSEngine *jsEngine
 
 QString LanguageManager::resolveLanguage(const QString &mode, const QStringList &uiLanguages)
 {
+    // 显式设置优先；system 模式下只要系统首选语言列表包含中文即切简体中文，否则英文
     if (mode == QLatin1String("zh_CN"))
         return QStringLiteral("zh_CN");
     if (mode == QLatin1String("en"))
@@ -61,6 +62,7 @@ void LanguageManager::applyLanguage()
 {
     const QString next = resolveLanguage(m_settings->language(), QLocale::system().uiLanguages());
 
+    // 先卸载旧翻译器，再按需安装中文翻译器；英文为源语言无需加载 .qm
     if (m_translator) {
         QCoreApplication::removeTranslator(m_translator);
         delete m_translator;
@@ -80,6 +82,7 @@ void LanguageManager::applyLanguage()
     }
 
     m_effectiveLanguage = next;
+    // 让 QML 引擎重新求值所有 qsTr 绑定，再通知 C++ 侧刷新菜单/模型文案
     if (m_engine)
         m_engine->retranslate();
     emit languageChanged();

@@ -2,6 +2,7 @@
 
 namespace {
 
+// 综合插件最小/最大尺寸与可用空间夹取目标尺寸；maxSize 为 0 表示不设插件内上限
 qreal constrainedSize(qreal desired, qreal spaceLimit, qreal minSize, qreal maxSize)
 {
     const qreal lower = qMax<qreal>(0.0, minSize);
@@ -19,6 +20,7 @@ namespace DesktopResize {
 
 Edges edgesFromHandle(const QString &handle)
 {
+    // 热区名称与 QML DesktopResizeHandle 的 handle 字符串一一对应
     if (handle == QLatin1String("left"))
         return Edges{true, false, false, false};
     if (handle == QLatin1String("right"))
@@ -41,6 +43,7 @@ Edges edgesFromHandle(const QString &handle)
 Result resize(const QRectF &start, qreal dx, qreal dy, const Edges &edges,
               const Constraints &constraints, const QSizeF &viewport, qreal margin)
 {
+    // 拖左/上边时保持右/下边固定：先算受限宽度/高度，再反推左上坐标
     const qreal inset = qMax<qreal>(0.0, margin);
     const qreal viewportWidth = qMax<qreal>(0.0, viewport.width());
     const qreal viewportHeight = qMax<qreal>(0.0, viewport.height());

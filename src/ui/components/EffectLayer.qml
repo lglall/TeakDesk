@@ -5,7 +5,10 @@ Item {
 
     property string effect: "none"
     property bool moving: false
+    // 显式拖动/缩放状态（BaseWindow.windowMoving）：Windows 系统移动循环阻塞事件派发，x/y 监听收不到
+    property bool hostMoving: false
 
+    // 性能白名单：仅当特效开启、窗口可见/非最小化/非隐藏且为活动窗口时才运行动画；
     // 动画未 running 时 Qt 禁止 setPaused(true)，paused 必须同时绑定 running
     readonly property var hostWindow: Window.window
     readonly property bool animating: effect !== "none"
@@ -14,10 +17,12 @@ Item {
                                      && hostWindow.visibility !== Window.Minimized
                                      && hostWindow.visibility !== Window.Hidden
                                      && hostWindow.active
+    readonly property bool pauseRequested: root.moving || root.hostMoving
 
     visible: effect !== "none"
     clip: true
 
+    // 窗口拖动会触发持续重绘：位置变化时立即暂停动画，250ms 单次 Timer 去抖后从原进度恢复
     function pauseDuringMove() {
         moving = true
         moveSettle.restart()
@@ -67,7 +72,7 @@ Item {
 
                 SequentialAnimation {
                     running: root.animating
-                    paused: root.moving && running
+                    paused: root.pauseRequested && running
                     loops: Animation.Infinite
                     NumberAnimation {
                         target: auroraBeamA
@@ -105,7 +110,7 @@ Item {
 
                 SequentialAnimation {
                     running: root.animating
-                    paused: root.moving && running
+                    paused: root.pauseRequested && running
                     loops: Animation.Infinite
                     NumberAnimation {
                         target: auroraBeamB
@@ -143,7 +148,7 @@ Item {
 
                 SequentialAnimation {
                     running: root.animating
-                    paused: root.moving && running
+                    paused: root.pauseRequested && running
                     loops: Animation.Infinite
                     NumberAnimation {
                         target: auroraBeamC
@@ -236,7 +241,7 @@ Item {
 
                     SequentialAnimation {
                         running: root.animating
-                        paused: root.moving && running
+                        paused: root.pauseRequested && running
                         loops: Animation.Infinite
 
                         PauseAnimation {
@@ -325,7 +330,7 @@ Item {
                 SequentialAnimation {
                     id: passAnim
                     loops: 1
-                    paused: root.moving && running
+                    paused: root.pauseRequested && running
 
                     onFinished: {
                         if (root.animating) {

@@ -7,6 +7,8 @@ Window {
     property bool resizable: true
     property string iconSource: ""
     property url backgroundImage: ""
+    // 由 WindowManager 在系统移动/缩放期间置 true，驱动特效暂停
+    property bool windowMoving: false
 
     readonly property real titleBarHeight: titleBar.height
 
@@ -14,6 +16,22 @@ Window {
     signal titleBarCloseRequested()
     signal windowClosing(var close)
 
+    // 系统移动/缩放在 Windows 上为阻塞式模态循环，进入前先置 windowMoving 暂停特效；
+    // 原生毛玻璃保持开启，拖动/缩放期间仍有真实模糊，返回后由 WindowManager 去抖恢复特效
+    function startWindowMove() {
+        WindowManager.beginWindowMove(root)
+        root.startSystemMove()
+        WindowManager.endWindowMove(root)
+    }
+
+    function startResize(edges) {
+        WindowManager.beginWindowMove(root)
+        root.startSystemResize(edges)
+        WindowManager.endWindowMove(root)
+    }
+
+    // 共享无边框窗口壳：负责材质背景、可选特效层、自绘标题栏与窗口缩放热区，
+    // 具体窗口通过属性/信号定制标题、最小化按钮与关闭行为
     visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
@@ -31,6 +49,7 @@ Window {
     EffectLayer {
         anchors.fill: parent
         effect: AppSettings.effect
+        hostMoving: root.windowMoving
         z: 4
     }
 
@@ -61,7 +80,7 @@ Window {
             width: parent.width - Theme.resizeCorner
             height: Theme.resizeEdge
             cursorShape: Qt.SizeVerCursor
-            onPressed: root.startSystemResize(Qt.TopEdge)
+            onPressed: root.startResize(Qt.TopEdge)
         }
 
         MouseArea {
@@ -70,7 +89,7 @@ Window {
             width: parent.width - Theme.resizeCorner
             height: Theme.resizeEdge
             cursorShape: Qt.SizeVerCursor
-            onPressed: root.startSystemResize(Qt.BottomEdge)
+            onPressed: root.startResize(Qt.BottomEdge)
         }
 
         MouseArea {
@@ -79,7 +98,7 @@ Window {
             width: Theme.resizeEdge
             height: parent.height - Theme.resizeCorner
             cursorShape: Qt.SizeHorCursor
-            onPressed: root.startSystemResize(Qt.LeftEdge)
+            onPressed: root.startResize(Qt.LeftEdge)
         }
 
         MouseArea {
@@ -88,7 +107,7 @@ Window {
             width: Theme.resizeEdge
             height: parent.height - Theme.resizeCorner
             cursorShape: Qt.SizeHorCursor
-            onPressed: root.startSystemResize(Qt.RightEdge)
+            onPressed: root.startResize(Qt.RightEdge)
         }
 
         MouseArea {
@@ -97,7 +116,7 @@ Window {
             width: Theme.resizeCorner
             height: Theme.resizeCorner
             cursorShape: Qt.SizeFDiagCursor
-            onPressed: root.startSystemResize(Qt.TopEdge | Qt.LeftEdge)
+            onPressed: root.startResize(Qt.TopEdge | Qt.LeftEdge)
         }
 
         MouseArea {
@@ -106,7 +125,7 @@ Window {
             width: Theme.resizeCorner
             height: Theme.resizeCorner
             cursorShape: Qt.SizeBDiagCursor
-            onPressed: root.startSystemResize(Qt.TopEdge | Qt.RightEdge)
+            onPressed: root.startResize(Qt.TopEdge | Qt.RightEdge)
         }
 
         MouseArea {
@@ -115,7 +134,7 @@ Window {
             width: Theme.resizeCorner
             height: Theme.resizeCorner
             cursorShape: Qt.SizeBDiagCursor
-            onPressed: root.startSystemResize(Qt.BottomEdge | Qt.LeftEdge)
+            onPressed: root.startResize(Qt.BottomEdge | Qt.LeftEdge)
         }
 
         MouseArea {
@@ -124,7 +143,7 @@ Window {
             width: Theme.resizeCorner
             height: Theme.resizeCorner
             cursorShape: Qt.SizeFDiagCursor
-            onPressed: root.startSystemResize(Qt.BottomEdge | Qt.RightEdge)
+            onPressed: root.startResize(Qt.BottomEdge | Qt.RightEdge)
         }
     }
 }

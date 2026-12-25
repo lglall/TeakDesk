@@ -6,6 +6,7 @@
 
 namespace {
 
+// 手动管理 NSVisualEffectView 生命周期（MRC 文件），从宿主视图移除后再释放
 void releaseEffect(NSVisualEffectView *effect)
 {
     if (!effect)
@@ -35,6 +36,8 @@ MaterialBackend::Capabilities MacMaterialBackend::capabilities() const
 
 void MacMaterialBackend::applyToWindow(QWindow *window, const QString &theme, EffectiveMaterial material)
 {
+    // 在窗口宿主 NSView 底部插入 NSVisualEffectView 实现系统原生毛玻璃；
+    // 深色/浅色通过 appearance 切换，关闭材质时移除视图，窗口销毁前由 detachWindow 清理
     if (!window)
         return;
     NSView *hostView = reinterpret_cast<NSView *>(window->winId());

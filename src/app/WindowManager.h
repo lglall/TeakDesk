@@ -19,6 +19,10 @@ class WindowManager : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(bool mainVisible READ mainVisible NOTIFY mainVisibleChanged)
+    // 文件夹设置对话框目标：row 为顶层行或容器行，childIndex >= 0 时为容器子项
+    Q_PROPERTY(int folderSettingsRow READ folderSettingsRow NOTIFY folderSettingsTargetChanged)
+    Q_PROPERTY(int folderSettingsChildIndex READ folderSettingsChildIndex NOTIFY
+                   folderSettingsTargetChanged)
 
 public:
     WindowManager(QQmlEngine *engine, AppSettings *settings, ThemeManager *themeManager,
@@ -28,6 +32,8 @@ public:
     static WindowManager *create(QQmlEngine *engine, QJSEngine *jsEngine = nullptr);
 
     bool mainVisible() const;
+    int folderSettingsRow() const { return m_folderSettingsRow; }
+    int folderSettingsChildIndex() const { return m_folderSettingsChildIndex; }
 
     Q_INVOKABLE void showMain();
     Q_INVOKABLE void hideMain();
@@ -37,10 +43,17 @@ public:
     Q_INVOKABLE void settingsClosed(QObject *window);
     Q_INVOKABLE void openPluginMarket();
     Q_INVOKABLE void pluginMarketClosed(QObject *window);
+    Q_INVOKABLE void openFolderSettings(int row, int childIndex);
+    Q_INVOKABLE void folderSettingsClosed(QObject *window);
+    Q_INVOKABLE QString chooseFolder(const QString &startPath);
     Q_INVOKABLE void chooseBackgroundImage();
+    // 系统移动/缩放循环开始与结束（Windows 上 startSystemMove/Resize 阻塞，需及时暂停特效）
+    Q_INVOKABLE void beginWindowMove(QObject *window);
+    Q_INVOKABLE void endWindowMove(QObject *window);
 
 signals:
     void mainVisibleChanged();
+    void folderSettingsTargetChanged();
 
 private:
     QWindow *createWindow(const QString &qmlType);
@@ -50,6 +63,8 @@ private:
     void applyTheme();
     void finishPendingMaterial();
     void applyNativeToWindows(MaterialBackend::EffectiveMaterial material, const QString &theme);
+    void noteWindowMoved(QWindow *window);
+    void completeWindowMove();
 
     QQmlEngine *m_engine = nullptr;
     AppSettings *m_settings = nullptr;
@@ -58,9 +73,15 @@ private:
     QPointer<QWindow> m_mainWindow;
     QPointer<QWindow> m_settingsWindow;
     QPointer<QWindow> m_pluginMarketWindow;
+    QPointer<QWindow> m_folderSettingsWindow;
+    int m_folderSettingsRow = -1;
+    int m_folderSettingsChildIndex = -1;
     QTimer m_materialSettleTimer;
     QString m_pendingMaterial;
     bool m_pendingCommitDisplay = false;
+    // 拖动/缩放状态：同一时刻仅一个窗口处于系统移动或缩放循环
+    QPointer<QWindow> m_movingWindow;
+    QTimer m_moveSettleTimer;
 
     static WindowManager *s_instance;
 };

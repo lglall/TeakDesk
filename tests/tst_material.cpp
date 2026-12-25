@@ -1,3 +1,4 @@
+// 覆盖材质解析矩阵：有效材质、未知值回退纯色与历史 acrylic/透明值兼容
 #include <QtTest>
 
 #include "MaterialBackend.h"

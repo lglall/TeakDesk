@@ -13,6 +13,7 @@ constexpr auto kKeyAutoStart = "startup/autoStart";
 
 QString sanitizeThemeMode(const QString &value)
 {
+    // 历史 themeMode=system 与未知值统一回退浅色
     if (value == QLatin1String("light") || value == QLatin1String("dark"))
         return value;
     return QStringLiteral("light");
@@ -45,6 +46,7 @@ QString sanitizeLanguage(const QString &value)
 
 QString sanitizeBackgroundImage(const QString &value)
 {
+    // 历史配置可能保存 file:// URL，这里统一转成本地路径，QML 侧只消费背景图 URL
     const QString trimmed = value.trimmed();
     if (trimmed.startsWith(QLatin1String("file:"), Qt::CaseInsensitive))
         return QUrl(trimmed).toLocalFile();
@@ -73,6 +75,7 @@ AppSettings::AppSettings(const QString &filePath, QObject *parent)
     , m_settings(filePath, QSettings::IniFormat)
 {
     s_instance = this;
+    // 启动时一次性读取并规范化所有设置键；autoStart 兼容字符串 "true"/"1"
     m_themeMode = sanitizeThemeMode(m_settings.value(QLatin1String(kKeyThemeMode)).toString());
     m_material = sanitizeMaterial(m_settings.value(QLatin1String(kKeyMaterial)).toString());
     m_effect = sanitizeEffect(m_settings.value(QLatin1String(kKeyEffect)).toString());

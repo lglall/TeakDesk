@@ -110,6 +110,7 @@ BaseWindow {
                                 text: qsTr("Add")
                                 primary: true
                                 onClicked: {
+                                    // 市场仅展示时钟/天气：直接添加并关闭市场
                                     DesktopLayout.addPlugin(entry.plugin.pluginId)
                                     WindowManager.showMain()
                                     window.close()

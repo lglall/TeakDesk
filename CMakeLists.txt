@@ -88,6 +88,8 @@ qt_add_qml_module(TeakDesk
         src/core/DesktopResize.cpp
         src/core/DesktopSnap.h
         src/core/DesktopSnap.cpp
+        src/core/FileIconProvider.h
+        src/core/FileIconProvider.cpp
         src/core/PluginRegistry.h
         src/core/PluginRegistry.cpp
         src/core/ThemeManager.h
@@ -99,6 +101,7 @@ qt_add_qml_module(TeakDesk
         ${TEAKDESK_PLATFORM_SOURCES}
     QML_FILES
         src/ui/MainWindow.qml
+        src/ui/FolderSettingsWindow.qml
         src/ui/PluginMarketWindow.qml
         src/ui/SettingsWindow.qml
         src/ui/Theme.qml
@@ -120,6 +123,7 @@ qt_add_qml_module(TeakDesk
         src/ui/components/SettingRow.qml
         src/ui/components/SidebarItem.qml
         src/ui/components/TextButton.qml
+        src/ui/components/TextInputField.qml
         src/ui/components/ToggleSwitch.qml
 )
 

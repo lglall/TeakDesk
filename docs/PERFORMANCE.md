@@ -87,22 +87,22 @@
 
 ## 3. 效果成本规则
 
-1. **原生优先**：毛玻璃走系统合成器（Windows `SetWindowCompositionAttribute` 的 `ACCENT_ENABLE_BLURBEHIND` / DWM backdrop、macOS `NSVisualEffectView`），禁止用 QML 模糊模拟（Linux 降级方案除外）。Win10 不使用 `ACCENT_ENABLE_ACRYLICBLURBEHIND`（拖动逐帧重算模糊导致发滞）。
-2. **默认无 QML 动画与效果层**：默认不使用任何 QML 动画、`MultiEffect`/`ShaderEffect`/`ShaderEffectSource`、不抓取屏幕、不对内容区实时模糊。液态玻璃、透明已在 Sprint 6 移除（历史：循环高光使设置窗口静置 CPU 达 ≈7%，单次扫过后 ≈0.16%，最终整体移除）；毛玻璃仅使用系统原生模糊 + QML 半透明着色。**唯一例外**：外观页可选特效开启后，`EffectLayer.qml` 允许使用纯 QML 图元（渐变矩形、圆点）与 `NumberAnimation`/`SequentialAnimation`/`PauseAnimation`，不得使用 Shader/Canvas/粒子系统；`none` 时 `Loader` 不实例化；`running` 必须绑定窗口可见、非最小化且活动；窗口拖动时以 `paused: root.moving && running` 暂停在当前位置（避免未运行动画 `setPaused` 告警）并以单个 250 ms 单次 `Timer` 去抖恢复，禁止轮询；不得实例化 Layout 或窗口级动画。
+1. **原生优先**：毛玻璃走系统合成器（Windows `SetWindowCompositionAttribute` 的 `ACCENT_ENABLE_BLURBEHIND` / DWM backdrop、macOS `NSVisualEffectView`），禁止用 QML 模糊模拟（Linux 降级方案除外）。Win10 不使用 `ACCENT_ENABLE_ACRYLICBLURBEHIND`（拖动逐帧重算模糊导致发滞）。Windows 上拖动/缩放窗口期间**不关闭、不重建原生模糊**，拖动全程保留真实毛玻璃；拖滞通过 `BaseWindow.windowMoving` 立即暂停 `EffectLayer` 动画（`paused: pauseRequested && running`）规避，`GlassSurface` 始终保持 `alphaFrosted` 半透明不着色变化；停止操作后 200 ms 单次去抖恢复特效。
+2. **默认无 QML 动画与效果层**：默认不使用任何 QML 动画、`MultiEffect`/`ShaderEffect`/`ShaderEffectSource`、不抓取屏幕、不对内容区实时模糊。液态玻璃、透明已在 Sprint 6 移除（历史：循环高光使设置窗口静置 CPU 达 ≈7%，单次扫过后 ≈0.16%，最终整体移除）；毛玻璃仅使用系统原生模糊 + QML 半透明着色。**唯一例外**：外观页可选特效开启后，`EffectLayer.qml` 允许使用纯 QML 图元（渐变矩形、圆点）与 `NumberAnimation`/`SequentialAnimation`/`PauseAnimation`，不得使用 Shader/Canvas/粒子系统；`none` 时 `Loader` 不实例化；`running` 必须绑定窗口可见、非最小化且活动；窗口拖动时以 `paused: root.pauseRequested && running`（`pauseRequested = moving || hostMoving`）暂停在当前位置（避免未运行动画 `setPaused` 告警）并以单个 250 ms 单次 `Timer` 去抖恢复，禁止轮询；不得实例化 Layout 或窗口级动画。
 3. **背景图片限制**：主窗口背景 `Image` 必须用 `sourceSize` 绑定窗口尺寸限制解码尺寸（≤ 窗口像素级，约 2–4 MB），禁止原尺寸解码大图；`asynchronous: true` 避免卡界面。
 4. **零轮询**：禁止任何周期性 `QTimer` / 状态检查循环。设置写入直接同步落盘（ini 极小）；若未来引入防抖，须在本文件登记并说明。
 5. **窗口生命周期**：设置窗口与插件市场弹窗关闭即销毁；启动不预创建；主窗口隐藏不销毁但隐藏后不渲染；所有 QML 窗口关闭持久图形/场景图资源（`setPersistentGraphics(false)` / `setPersistentSceneGraph(false)`），隐藏或关闭时释放渲染资源，再次显示时重建且不改变显示效果。
-6. **桌面插件、容器、拖拽与缩放**：桌面占位组件、容器与插件市场不引入动画、`Timer`、网络请求或模糊/Shader；拖动/缩放过程仅更新当前项坐标/尺寸并调用纯函数 `DesktopSnap`/`DesktopResize`；松手时调用纯函数 `DesktopPlacement` 处理重叠/弹开与容器自动换行布局，结构变化（含删除容器）才重置模型，单行/子项尺寸或子项顺序更新只改对应角色；容器子项少于两个立即删除（仅剩一个恢复为顶层并移到容器原左上角位置）且不保留；自动创建容器只收纳触发创建的两个插件，占用其它插件位置时把其它插件弹开不吸收；不逐帧写盘，仅在添加插件与松手（`finishItemDrop` / `finishChildDrag` / `commitItemPosition`）时同步写极小 `desktop.json`。插件独立子项目仅链接 `Qt6::Core`（占位 QML 资源随插件动态库加载），由 `PluginRegistry` 按需 `QPluginLoader` 加载，未添加插件（含未自动创建容器的容器插件）不加载动态库、不注册其 QML 资源；市场列表仅扫描 `plugin.json` 清单并过滤容器插件。五插件均为空占位、无真实内容/网络/定时器；不足两个子项的容器不进入模型，`DesktopContainer` 空占位仅作防御性兜底。插件市场弹窗生命周期与资源占用按 S4/S5 设置窗口同口径评估；启用插件与容器后的内存/CPU 需按 S3/S4 口径复测并登记。
+6. **桌面插件、容器、拖拽与缩放**：桌面占位组件、容器与插件市场不引入动画、`Timer`、网络请求或模糊/Shader；拖动/缩放过程仅更新当前项坐标/尺寸并调用纯函数 `DesktopSnap`/`DesktopResize`；松手时调用纯函数 `DesktopPlacement` 处理重叠/弹开与容器自动换行布局，结构变化（含删除容器）才重置模型，单行/子项尺寸或子项顺序更新只改对应角色；容器子项少于两个立即删除（仅剩一个恢复为顶层并移到容器原左上角位置）且不保留；自动创建容器只收纳触发创建的两个插件，占用其它插件位置时把其它插件弹开不吸收；不逐帧写盘，仅在添加插件与松手（`finishItemDrop` / `finishChildDrag` / `commitItemPosition`）时同步写极小 `desktop.json`。插件独立子项目仅链接 `Qt6::Core`（占位 QML 资源随插件动态库加载），由 `PluginRegistry` 按需 `QPluginLoader` 加载，未添加插件（含未自动创建容器的容器插件）不加载动态库、不注册其 QML 资源；市场列表仅扫描 `plugin.json` 清单并过滤容器、文件与文件夹插件（市场仅列时钟/天气）。五插件均为空占位、无真实内容/网络/定时器；不足两个子项的容器不进入模型，`DesktopContainer` 空占位仅作防御性兜底。插件市场弹窗生命周期与资源占用按 S4/S5 设置窗口同口径评估；启用插件与容器后的内存/CPU 需按 S3/S4 口径复测并登记。文件/文件夹真实图标由 `FileIconProvider` 按请求尺寸（16–128px，默认 `Theme.fileIconSize` 64px，QML `sourceSize` 取 2 倍即 128px）同步生成并裁掉透明留白归一化到 128px 方形画布（仅返回归一化后的小图，不保留 256px jumbo 图源），底层 `QFileIconProvider` 首次请求时才构造；图标仅在可见插件上加载、不缓存大图、不读取文件内容，`desktop.json` 只额外保存路径字符串。
 6. **依赖体量**：只链接 `TECH_STACK.md` 列出的 Qt 模块；禁止 Quick3D、Multimedia、Charts、WebEngine 及第三方库；新增依赖先改本文档评审。
 7. **资源体量**：`assets/` 仅托盘/应用 PNG、ICO 与少量打包文件，总量目标 < 200 KB；不打包字体；Release 构建用于一切测量。
 8. **渲染后端**：保持各平台默认 RHI 后端与默认渲染循环，不强制软件渲染、不额外开启持续重绘（`update()` 轮询）。
 
 ## 4. 实现红线（写代码时逐条自查）
 
-- QML 里没有任何 `Timer` 轮询；默认无任何动画；仅 `EffectLayer.qml` 在白名单内使用受 `running` 门控的动画且特效为 `none` 时不实例化；窗口隐藏/非活动/拖动期间不产生持续重绘。
-- 没有在隐藏或非活动窗口上触发 `requestUpdate()` / 持续绑定重算；特效动画 `running` 必须包含 `Window.window.visible`、可见性非 `Minimized`/`Hidden` 且 `Window.window.active`，并以 `paused: moving && running` 在拖动期间暂停（保留进度，未运行动画不触发 `setPaused` 告警）。
+- QML 里没有任何 `Timer` 轮询；默认无任何动画；仅 `EffectLayer.qml` 在白名单内使用受 `running` 门控的动画且特效为 `none` 时不实例化；窗口隐藏/非活动/拖动期间不产生持续重绘。拖动/缩放期间 C++ `WindowManager` 通过单个单次 `QTimer`（200 ms 去抖）维护 `windowMoving` 暂停/恢复特效，不关闭原生模糊、不新增轮询。
+- 没有在隐藏或非活动窗口上触发 `requestUpdate()` / 持续绑定重算；特效动画 `running` 必须包含 `Window.window.visible`、可见性非 `Minimized`/`Hidden` 且 `Window.window.active`，并以 `paused: pauseRequested && running` 在拖动期间暂停（`pauseRequested` 由显式移动状态 `hostMoving` 与 x/y 去抖回退共同驱动；保留进度，未运行动画不触发 `setPaused` 告警）。
 - 没有对 `window.width/height` 或 Layout 属性做动画；没有逐帧执行的大循环 JS。
-- 桌面插件、容器与插件市场没有 `Timer`、动画、网络请求；未添加插件与未自动创建容器的容器插件不加载动态库；拖动/缩放/容器内重排只在松手时写一次 `desktop.json`；子项少于两个的容器不保留、不进入模型；插件市场关闭即销毁。
+- 桌面插件、容器与插件市场没有 `Timer`、动画、网络请求；未添加插件与未自动创建容器的容器插件不加载动态库；拖动/缩放/容器内重排只在松手时写一次 `desktop.json`；子项少于两个的容器不保留、不进入模型；插件市场关闭即销毁；文件图标只通过 `QQuickImageProvider` 按请求尺寸生成并裁掉透明留白归一化到 ≤128px 方形画布（无定时刷新、无 256px 大图缓存），插件本身不读文件内容。
 - 没有使用 `MultiEffect`/`ShaderEffect`/`ShaderEffectSource`/Canvas；背景图片 `Image` 带 `sourceSize` 限制；特效只用纯 QML 图元。
 - 设置变更只触发受影响属性重算（令牌绑定），不重建窗口（除按规则创建/销毁设置窗口）。
 - C++ 侧无阻塞调用；无多线程/`QtConcurrent`（当前不需要）。
@@ -130,5 +130,5 @@
 - [ ] 无新增 `Timer`、无白名单之外的动画（默认特效 `none` 零动画；仅 `EffectLayer.qml` 允许受门控动画及拖动去抖的单个单次 `Timer`）
 - [ ] 桌面布局拖拽/缩放不逐帧写盘，插件市场不引入动画/定时器/网络；未添加插件不加载动态库；容器重排与防重叠不引入定时器/动画；插件市场关闭即销毁
 - [ ] 背景图片 `Image` 保留 `sourceSize` 限制
-- [ ] 新增/修改材质或窗口逻辑已在 Release 下重测 S2/S3/S4
+- [ ] 新增/修改材质或窗口逻辑已在 Release 下重测 S2/S3/S4；拖动/缩放期间保持半透明着色（不出现实心纯色），松开后已确认原生模糊恢复（无残留纯色/闪烁）
 - [ ] 实测记录表已更新

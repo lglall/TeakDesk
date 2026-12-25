@@ -14,6 +14,7 @@ AutoStartManager::AutoStartManager(AppSettings *settings, QObject *parent)
 
 void AutoStartManager::apply()
 {
+    // 平台层只负责注册/注销，失败仅记录告警，不阻断应用启动
     if (!AutoStart::setEnabled(m_settings->autoStart()))
         qCWarning(lcCore) << "Failed to update auto-start registration";
 }

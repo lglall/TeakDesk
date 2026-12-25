@@ -1,3 +1,4 @@
+// 覆盖插件清单扫描、按需加载、翻译、标题栏可见性与外观/系统图标契约（file/folder/clock/weather/container）
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -107,7 +108,11 @@ void TestPlugins::scanDoesNotLoad()
     QVERIFY(folder != nullptr);
     QCOMPARE(folder->width, 96.0);
     QCOMPARE(folder->height, 96.0);
-    QVERIFY(!folder->resizable);
+    QVERIFY(folder->resizable);
+    QCOMPARE(folder->minWidth, 96.0);
+    QCOMPARE(folder->minHeight, 96.0);
+    QCOMPARE(folder->maxWidth, 0.0);
+    QCOMPARE(folder->maxHeight, 0.0);
     QVERIFY(!folder->isContainer);
 
     QCOMPARE(registry.localizedName(QStringLiteral("clock")), QStringLiteral("Clock"));
@@ -127,6 +132,9 @@ void TestPlugins::loadOnDemand()
     QCOMPARE(weather->description(), QStringLiteral("Placeholder for a weather widget."));
     QCOMPARE(weather->widgetSource().toString(),
              QStringLiteral("qrc:/teakdesk-plugins/weather/WeatherWidget.qml"));
+    QVERIFY(weather->titleBarVisible(220.0, 144.0));
+    QVERIFY(weather->backgroundVisible());
+    QVERIFY(!weather->usesFileIcon());
     QCOMPARE(registry.loadedPluginIds(), QStringList({QStringLiteral("weather")}));
     QVERIFY(registry.isLoaded(QStringLiteral("weather")));
 
@@ -139,6 +147,9 @@ void TestPlugins::loadOnDemand()
     QCOMPARE(clock->pluginId(), QStringLiteral("clock"));
     QCOMPARE(clock->widgetSource().toString(),
              QStringLiteral("qrc:/teakdesk-plugins/clock/ClockWidget.qml"));
+    QVERIFY(clock->titleBarVisible(188.0, 120.0));
+    QVERIFY(clock->backgroundVisible());
+    QVERIFY(!clock->usesFileIcon());
     QCOMPARE(registry.loadedPluginIds().size(), 2);
     QVERIFY(!registry.loadedPluginIds().contains(QStringLiteral("file")));
 
@@ -147,11 +158,21 @@ void TestPlugins::loadOnDemand()
     QCOMPARE(file->pluginId(), QStringLiteral("file"));
     QCOMPARE(file->widgetSource().toString(),
              QStringLiteral("qrc:/teakdesk-plugins/file/FileWidget.qml"));
+    QVERIFY(!file->titleBarVisible(96.0, 96.0));
+    QVERIFY(!file->titleBarVisible(300.0, 200.0));
+    QVERIFY(!file->backgroundVisible());
+    QVERIFY(file->usesFileIcon());
     TeakDeskPlugin *folder = registry.load(QStringLiteral("folder"));
     QVERIFY(folder != nullptr);
     QCOMPARE(folder->pluginId(), QStringLiteral("folder"));
     QCOMPARE(folder->widgetSource().toString(),
              QStringLiteral("qrc:/teakdesk-plugins/folder/FolderWidget.qml"));
+    QVERIFY(!folder->titleBarVisible(96.0, 96.0));
+    QVERIFY(folder->titleBarVisible(97.0, 96.0));
+    QVERIFY(folder->titleBarVisible(96.0, 97.0));
+    QVERIFY(folder->titleBarVisible(260.0, 180.0));
+    QVERIFY(!folder->backgroundVisible());
+    QVERIFY(folder->usesFileIcon());
     TeakDeskPlugin *container = registry.load(QStringLiteral("container"));
     QVERIFY(container != nullptr);
     QCOMPARE(container->pluginId(), QStringLiteral("container"));
@@ -160,6 +181,9 @@ void TestPlugins::loadOnDemand()
              QStringLiteral("Groups widgets and arranges them automatically."));
     QCOMPARE(container->widgetSource().toString(),
              QStringLiteral("qrc:/teakdesk-plugins/container/ContainerWidget.qml"));
+    QVERIFY(container->titleBarVisible(360.0, 120.0));
+    QVERIFY(container->backgroundVisible());
+    QVERIFY(!container->usesFileIcon());
 }
 
 void TestPlugins::unknownAndBroken()

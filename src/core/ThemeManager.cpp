@@ -13,6 +13,7 @@ ThemeManager *ThemeManager::create(QQmlEngine *engine, QJSEngine *jsEngine)
 
 QString ThemeManager::resolveTheme(const QString &mode)
 {
+    // 仅支持显式 light/dark，其余值统一回退 light
     return mode == QLatin1String("dark") ? QStringLiteral("dark") : QStringLiteral("light");
 }
 

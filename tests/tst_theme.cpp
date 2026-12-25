@@ -1,3 +1,4 @@
+// 覆盖主题解析：light/dark 与历史 system 回退 light
 #include <QtTest>
 
 #include "ThemeManager.h"

@@ -43,6 +43,7 @@ bool readOptionalNonNegative(const QJsonObject &object, const QString &key, qrea
 
 QString findLibrary(const QDir &pluginDir, const QString &pluginId)
 {
+    // 跨平台动态库后缀匹配（Windows .dll / macOS .dylib / Linux .so*），按命名约定定位插件库
     const QString stem = QStringLiteral("teakdesk_plugin_%1").arg(pluginId);
     const QStringList files = pluginDir.entryList(QDir::Files, QDir::Name);
     for (const QString &name : files) {
@@ -72,6 +73,7 @@ PluginRegistry::~PluginRegistry()
 
 void PluginRegistry::scan()
 {
+    // 仅扫描 plugin.json 与库文件存在性，不调用 QPluginLoader::load()，满足按需加载约束
     m_plugins.clear();
     m_index.clear();
 
@@ -102,6 +104,7 @@ void PluginRegistry::scan()
 bool PluginRegistry::parseManifest(const QString &directory, const QString &directoryName,
                                    PluginInfo &info)
 {
+    // 校验清单字段完整性与尺寸约束；任何非法字段都跳过整个插件目录
     const QDir pluginDir(directory);
     QFile file(pluginDir.absoluteFilePath(QStringLiteral("plugin.json")));
     if (!file.open(QIODevice::ReadOnly))
@@ -223,6 +226,7 @@ QString PluginRegistry::localizedDescription(const QString &pluginId) const
 
 TeakDeskPlugin *PluginRegistry::load(const QString &pluginId)
 {
+    // 同一插件只加载一次；校验 IID 与 pluginId 防止旧版/错配动态库注入宿主
     if (TeakDeskPlugin *existing = loadedPlugin(pluginId))
         return existing;
 

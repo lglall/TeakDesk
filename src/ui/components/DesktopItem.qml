@@ -6,7 +6,10 @@ Rectangle {
     property int itemIndex
     property int containerRow: -1
     property int childIndex: -1
+    // 同时用作顶层组件与容器子项：containerRow >= 0 表示子项，坐标相对容器内容区；
+    // 顶层项坐标相对桌面画布，拖拽/缩放过程中只在本地预览，松手后由 C++ 计算最终布局并写盘
     readonly property bool isChild: containerRow >= 0
+    property string pluginId: ""
     property string pluginName
     property real itemX
     property real itemY
@@ -14,7 +17,11 @@ Rectangle {
     property real itemHeight
     property bool resizable
     property bool collapsed: false
+    property bool titleBarVisible: true
+    property bool backgroundVisible: true
+    property url iconSource: ""
     property url widgetSource
+    property var folderEntries: []
     property Item surface
     property Item raiseTarget
 
@@ -35,6 +42,7 @@ Rectangle {
     property real dragPressOffsetX: 0
     property real dragPressOffsetY: 0
 
+    // 提升当前交互项所在层级：顶层项提升自身，容器子项提升整个容器
     readonly property bool active: dragArea.pressed || resizing
     readonly property Item raisedItem: root.raiseTarget ? root.raiseTarget : root
 
@@ -43,9 +51,14 @@ Rectangle {
     width: itemWidth
     height: itemHeight
     radius: Theme.radiusMd
-    color: Theme.bgSurfaceActive
-    border.width: 1
-    border.color: active ? Theme.accent : Theme.borderSubtle
+    // 有背景卡片用 bgSurfaceActive + borderSubtle；无背景插件（文件/文件夹）紧凑态无静止边框，
+    // 文件夹列表态（显示标题栏）使用与容器一致的 borderStrong 外边框；交互中统一显示 accent 描边
+    readonly property bool framed: root.backgroundVisible || root.titleBarVisible
+    color: root.backgroundVisible ? Theme.bgSurfaceActive : "transparent"
+    border.width: (root.framed || root.active) ? 1 : 0
+    border.color: root.active ? Theme.accent
+                 : root.backgroundVisible ? Theme.borderSubtle
+                 : Theme.borderStrong
     z: active ? 2 : 0
 
     function updateRaised() {
@@ -58,10 +71,30 @@ Rectangle {
     }
 
     function toggleCollapsed() {
+        if (!root.titleBarVisible)
+            return
         if (root.isChild)
             DesktopLayout.setChildCollapsed(root.containerRow, root.childIndex, !root.collapsed)
         else
             DesktopLayout.setCollapsed(root.itemIndex, !root.collapsed)
+    }
+
+    // 标题栏菜单“设置”：仅文件夹打开文件夹设置对话框（顶层与容器子项均支持），其它插件占位
+    function openPluginSettings() {
+        if (root.pluginId !== "folder")
+            return
+        if (root.isChild)
+            WindowManager.openFolderSettings(root.containerRow, root.childIndex)
+        else
+            WindowManager.openFolderSettings(root.itemIndex, -1)
+    }
+
+    // 标题栏菜单“删除”：顶层项直接移除；容器子项移除后由 C++ 归一化容器
+    function deletePlugin() {
+        if (root.isChild)
+            DesktopLayout.removeChild(root.containerRow, root.childIndex)
+        else
+            DesktopLayout.removeItem(root.itemIndex)
     }
 
     function releaseRaised() {
@@ -73,7 +106,9 @@ Rectangle {
     Component.onDestruction: releaseRaised()
 
     function beginResize(handle, point) {
-        if (!root.resizable || !root.surface)
+        // 仅显示标题栏且已折叠时禁止缩放；不显示标题栏的插件（文件/紧凑文件夹）可直接缩放
+        if (!root.resizable || !root.surface
+            || (root.titleBarVisible && root.collapsed))
             return
         root.resizing = true
         root.resizeHandle = handle
@@ -113,27 +148,33 @@ Rectangle {
             DesktopLayout.commitItemPosition(root.itemIndex)
     }
 
+    // 插件本体：由插件动态库提供，宿主只注入尺寸、名称、标题栏可见性与系统图标绑定
     Loader {
         id: widgetLoader
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: Theme.pluginHeader
+        anchors.topMargin: root.titleBarVisible ? Theme.pluginHeader : 0
         anchors.bottom: parent.bottom
-        visible: !root.collapsed
+        visible: !root.titleBarVisible || !root.collapsed
         source: root.widgetSource
         onLoaded: {
             item.width = Qt.binding(function() { return widgetLoader.width })
             item.height = Qt.binding(function() { return widgetLoader.height })
             item.pluginName = Qt.binding(function() { return root.pluginName })
+            item.titleBarVisible = Qt.binding(function() { return root.titleBarVisible })
+            item.iconSource = Qt.binding(function() { return root.iconSource })
+            // 仅声明 entries 的插件（文件夹列表）注入过滤后的真实文件条目
+            if (item.entries !== undefined)
+                item.entries = Qt.binding(function() { return root.folderEntries })
         }
     }
 
+    // 通用拖动热区：子项拖动时暂用父容器坐标实时预览，顶层拖动每帧向 C++ 请求磁吸位置
+    // 不设置手形光标：插件可点击但不一定用于拖拽，悬停保持系统默认箭头
     MouseArea {
         id: dragArea
         anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
 
         property real pressOffsetX: 0
         property real pressOffsetY: 0
@@ -207,9 +248,10 @@ Rectangle {
         }
     }
 
+    // 缩放手柄按需创建：不可缩放或显示标题栏的折叠态下不实例化，减少常驻图元
     Loader {
         anchors.fill: parent
-        active: root.resizable
+        active: root.resizable && (!root.titleBarVisible || !root.collapsed)
 
         sourceComponent: Component {
             Item {
@@ -298,13 +340,24 @@ Rectangle {
         }
     }
 
-    PluginTitleBar {
+    // 标题栏按插件能力延迟加载：文件与紧凑态文件夹不创建任何标题栏图元
+    Loader {
+        id: titleBarLoader
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
         height: Theme.pluginHeader
-        title: root.pluginName
-        collapsed: root.collapsed
-        onCollapseClicked: root.toggleCollapsed()
+        active: root.titleBarVisible
+        sourceComponent: Component {
+            PluginTitleBar {
+                width: root.width
+                height: Theme.pluginHeader
+                title: root.pluginName
+                collapsed: root.collapsed
+                onSettingsClicked: root.openPluginSettings()
+                onCollapseClicked: root.toggleCollapsed()
+                onDeleteClicked: root.deletePlugin()
+            }
+        }
     }
 }

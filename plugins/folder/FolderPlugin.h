@@ -9,7 +9,7 @@
 class FolderPlugin : public QObject, public TeakDeskPlugin
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "com.teakdesk.TeakDeskPlugin/1.0" FILE "plugin.json")
+    Q_PLUGIN_METADATA(IID "com.teakdesk.TeakDeskPlugin/1.2" FILE "plugin.json")
     Q_INTERFACES(TeakDeskPlugin)
 
 public:
@@ -17,4 +17,7 @@ public:
     QString displayName() const override;
     QString description() const override;
     QUrl widgetSource() const override;
+    bool titleBarVisible(qreal width, qreal height) const override;
+    bool backgroundVisible() const override;
+    bool usesFileIcon() const override;
 };

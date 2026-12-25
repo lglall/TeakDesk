@@ -27,6 +27,7 @@ Rectangle {
     onChildItemsChanged: syncChildren()
     Component.onCompleted: syncChildren()
 
+    // 用 ListModel 原地 set/append 同步子项：数量不变时只更新内容与坐标，不重建 delegate
     function syncChildren() {
         const items = root.childItems ? root.childItems : []
         if (childrenModel.count === items.length) {
@@ -41,7 +42,11 @@ Rectangle {
                     childHeight: child.height,
                     resizable: child.resizable,
                     collapsed: child.collapsed,
-                    widgetSource: child.widgetSource
+                    titleBarVisible: child.titleBarVisible,
+                    backgroundVisible: child.backgroundVisible === undefined ? true : !!child.backgroundVisible,
+                    iconSource: child.iconSource ? String(child.iconSource) : "",
+                    widgetSource: child.widgetSource,
+                    folderEntries: child.folderEntries ? child.folderEntries : []
                 })
             }
             return
@@ -58,7 +63,11 @@ Rectangle {
                 childHeight: child.height,
                 resizable: child.resizable,
                 collapsed: child.collapsed,
-                widgetSource: child.widgetSource
+                titleBarVisible: child.titleBarVisible,
+                backgroundVisible: child.backgroundVisible === undefined ? true : !!child.backgroundVisible,
+                iconSource: child.iconSource ? String(child.iconSource) : "",
+                widgetSource: child.widgetSource,
+                folderEntries: child.folderEntries ? child.folderEntries : []
             })
         }
     }
@@ -83,9 +92,12 @@ Rectangle {
             item.width = Qt.binding(function() { return emptyLoader.width })
             item.height = Qt.binding(function() { return emptyLoader.height })
             item.pluginName = Qt.binding(function() { return root.pluginName })
+            item.titleBarVisible = Qt.binding(function() { return true })
         }
     }
 
+    // 标题栏空白区域充当整体拖动条；坐标换算到桌面画布后由 C++ snapPosition 磁吸，松手才写盘
+    // 不设置手形光标，悬停保持系统默认箭头
     MouseArea {
         id: headerDrag
         z: 2
@@ -93,8 +105,6 @@ Rectangle {
         y: 0
         width: parent.width
         height: Theme.pluginHeader
-        hoverEnabled: true
-        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
 
         property real pressOffsetX: 0
         property real pressOffsetY: 0
@@ -133,6 +143,7 @@ Rectangle {
         }
     }
 
+    // 容器始终显示标题栏；折叠仅隐藏子项，宽度保持展开后的内容宽度
     PluginTitleBar {
         z: 3
         anchors.left: parent.left
@@ -142,6 +153,8 @@ Rectangle {
         title: root.pluginName
         collapsed: root.collapsed
         onCollapseClicked: DesktopLayout.setCollapsed(root.itemIndex, !root.collapsed)
+        // 容器删除连同其子项整体移除
+        onDeleteClicked: DesktopLayout.removeItem(root.itemIndex)
     }
 
     Repeater {
@@ -149,10 +162,12 @@ Rectangle {
         model: childrenModel
 
         delegate: DesktopItem {
+            // 子项可以是任意插件：titleBarVisible 由各插件按当前尺寸动态决定
             visible: !root.collapsed
             surface: root.surface
             containerRow: root.itemIndex
             childIndex: index
+            pluginId: model.pluginId
             pluginName: model.pluginName
             itemX: model.childX
             itemY: model.childY
@@ -160,7 +175,11 @@ Rectangle {
             itemHeight: model.childHeight
             resizable: model.resizable
             collapsed: model.collapsed
+            titleBarVisible: model.titleBarVisible
+            backgroundVisible: model.backgroundVisible === undefined ? true : !!model.backgroundVisible
+            iconSource: model.iconSource ? String(model.iconSource) : ""
             widgetSource: model.widgetSource
+            folderEntries: model.folderEntries ? model.folderEntries : []
             raiseTarget: root
         }
     }

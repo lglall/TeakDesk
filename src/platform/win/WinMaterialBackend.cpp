@@ -44,6 +44,7 @@ SetWindowCompositionAttributeFn setWindowCompositionAttributeFn()
 
 bool isWin11BackdropAvailable()
 {
+    // Win11 22H2（Build 22621）起支持系统 Mica/Acrylic 背景类型；Win10 走 BlurBehind 兼容路径
     return QOperatingSystemVersion::current()
            >= QOperatingSystemVersion(QOperatingSystemVersion::Windows, 10, 0, 22621);
 }
@@ -65,6 +66,7 @@ void applyBlurBehind(HWND hwnd, bool enabled)
 
 void applyWin11Backdrop(HWND hwnd, bool enabled, bool dark)
 {
+    // DWM 系统背景：TransientWindow 为系统级亚克力；关闭时显式写回 None 避免残留
     const BOOL darkMode = dark ? TRUE : FALSE;
     ::DwmSetWindowAttribute(hwnd, kDwmwaUseImmersiveDarkMode, &darkMode, sizeof(darkMode));
 
@@ -81,11 +83,13 @@ WinMaterialBackend::WinMaterialBackend(QObject *parent)
 
 MaterialBackend::Capabilities WinMaterialBackend::capabilities() const
 {
+    // Windows 始终有合成器与原生模糊能力，但 Win11 系统背景仅 22H2+ 可用
     return Capabilities{true, true, isWin11BackdropAvailable()};
 }
 
 void WinMaterialBackend::applyToWindow(QWindow *window, const QString &theme, EffectiveMaterial material)
 {
+    // 原生层只负责开关系统模糊；QML 着色层由 MaterialBackend 状态驱动，二者异步切换防闪
     if (!window)
         return;
     const HWND hwnd = reinterpret_cast<HWND>(window->winId());

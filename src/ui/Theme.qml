@@ -4,6 +4,7 @@ import QtQuick
 QtObject {
     readonly property string effectiveTheme: ThemeManager.effectiveTheme
 
+    // 全局设计令牌：所有 QML 的颜色、间距、圆角、字号必须来自本单例，禁止硬编码
     readonly property bool isDark: effectiveTheme === "dark"
 
     readonly property color bgWindow: isDark ? "#1B1D21" : "#F5F6F8"
@@ -46,6 +47,7 @@ QtObject {
     readonly property int containerHeader: pluginHeader
     readonly property int containerPadding: 8
     readonly property int containerGap: 8
+    readonly property int fileIconSize: 64
 
     readonly property int fontCaption: 12
     readonly property int fontBody: 13

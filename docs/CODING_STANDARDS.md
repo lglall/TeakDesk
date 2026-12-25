@@ -4,7 +4,7 @@
 
 - 文件编码 UTF-8（无 BOM），换行 LF，文件末尾保留一个换行。
 - 缩进统一 4 空格；行宽建议 ≤ 120 字符。
-- 注释只写"为什么"，且保持简短；不写变更日志式注释（"added for Sprint 3"）。
+- **必要中文注释**：重要代码段与重要函数必须写必要的中文注释，解释设计意图、业务约束、不变量、算法思路或“为什么这样做”，避免阅读者只看到实现却不知道边界条件；不写变更日志式注释（“added for Sprint 3”），也不逐行翻译显而易见的代码（如 `i++`）。重点覆盖：模块/类职责与生命周期、公开接口契约、布局/吸附/防重叠/容器算法、持久化与兼容降级、平台适配与材质切换时序、QML 复杂状态绑定与交互热区、i18n/单例注册等非直观陷阱。新增或修改代码时同步补充/更新对应注释；现有重要代码缺失时一并补齐。
 - 代码标识符用英文；文档、提交信息（描述部分）用中文。
 - **复用优先**：动手前先检索现有组件、基类、纯函数、`Theme` 令牌与 C++ 服务，能复用就不新建；同类窗口壳、标题栏、材质/背景/特效层、设置行等公共结构必须抽成共享 QML 基类或组件（如 `BaseWindow.qml`），调用方只声明差异（属性、信号、参数）；同一逻辑、映射、样式或布局不得在多个文件复制粘贴，重复出现时先抽取再实现。复用不等于过度抽象：只在存在真实公共部分时抽离，不为假设的未来需求预建抽象。
 
@@ -59,7 +59,7 @@
 - 每个插件独立位于 `plugins/<id>/`（`<id>` 与 `plugin.json` 的 `id` 一致），用 `cmake/TeakDeskPlugin.cmake` 的 `teakdesk_add_plugin()` 构建；插件类继承 `QObject` 与 `TeakDeskPlugin`，使用 `Q_PLUGIN_METADATA`/`Q_INTERFACES` 导出，`pluginId()` 必须与清单一致。
 - 插件只链接 `Qt6::Core`（QML 由宿主引擎加载）；禁止直接包含 `src/app`、`src/platform` 头文件或调用平台 API；插件间不互相引用。
 - 清单 `plugin.json` 必填 `id`、`name`、`description`、`translationContext`、`width`、`height`、`resizable`；可缩放插件填写 `minWidth`/`minHeight`，`maxWidth`/`maxHeight` 为 `0` 表示无插件内上限；清单展示文案与插件 `tr()` 上下文必须一致。
-- 插件 QML 只允许 `import QtQuick` 与 `import TeakDesk`，根组件复用 `PluginPlaceholder`；不得写业务逻辑、硬编码颜色/间距/圆角、引入动画/`Timer`/网络或平台 API。
+- 每个插件实现 `TeakDeskPlugin::titleBarVisible(qreal width, qreal height)`，按插件当前宽高决定宿主是否显示标题栏；同时实现 `backgroundVisible()`（宿主是否绘制卡片底色/静止边框，文件/文件夹返回 `false`）与 `usesFileIcon()`（是否按 `path` 显示真实文件名与系统图标，文件/文件夹返回 `true`）；宿主布局仅消费这些结果，不在宿主硬编码具体插件 id 的标题栏/外观/图标规则。插件 QML 根组件必须暴露 `pluginName`、`titleBarVisible` 与 `iconSource` 属性（可复用 `PluginPlaceholder`，或自绘根组件并复用 `PluginPlaceholder` 作为子项），只允许 `import QtQuick` 与 `import TeakDesk`；不得自行拼装 `image://fileicon` 地址、不得写业务逻辑、硬编码颜色/间距/圆角、引入动画/`Timer`/网络或平台 API。
 - 所有插件用户可见文案用 `tr()`（C++ 类上下文）并在 `i18n/teakdesk_zh_CN.ts` 维护译文；`lupdate` 命令包含 `src plugins`。
 
 ### 2.5 日志
@@ -135,3 +135,4 @@ import TeakDesk                   // C++ 注册类型与 Theme 单例
 4. 受影响的文档已回写；性能相关改动附 `docs/PERFORMANCE.md` 实测记录。
 5. 未超出 MVP 范围、未新增未登记依赖。
 6. 已评估复用：公共结构/逻辑已抽成共享基类、组件或函数，没有为同一功能在多处重复维护。
+7. 重要代码段与重要函数已补充必要的简体中文注释，且与实现保持一致（见第 1 节“必要中文注释”）。

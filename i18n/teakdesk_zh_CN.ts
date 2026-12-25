@@ -116,9 +116,34 @@
     </message>
 </context>
 <context>
+    <name>DesktopLayout</name>
+    <message>
+        <location filename="../src/core/DesktopLayout.cpp" line="1202"/>
+        <source>Please choose a folder.</source>
+        <translation>请选择文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/DesktopLayout.cpp" line="1207"/>
+        <source>The selected folder does not exist.</source>
+        <translation>所选文件夹不存在。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/DesktopLayout.cpp" line="1211"/>
+        <source>The selected path is not a folder.</source>
+        <translation>所选路径不是文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/DesktopLayout.cpp" line="1227"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1234"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1238"/>
+        <source>The folder settings target is unavailable.</source>
+        <translation>文件夹设置目标不可用。</translation>
+    </message>
+</context>
+<context>
     <name>DesktopSurface</name>
     <message>
-        <location filename="../src/ui/components/DesktopSurface.qml" line="18"/>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="24"/>
         <source>Open Plugin Market from the tray to add icons and widgets.</source>
         <translation>从托盘打开插件市场，添加图标或小组件。</translation>
     </message>
@@ -139,40 +164,96 @@
 <context>
     <name>FolderPlugin</name>
     <message>
-        <location filename="../plugins/folder/FolderPlugin.cpp" line="10"/>
+        <location filename="../plugins/folder/FolderPlugin.cpp" line="14"/>
         <source>Folder</source>
         <translation>文件夹</translation>
     </message>
     <message>
-        <location filename="../plugins/folder/FolderPlugin.cpp" line="15"/>
+        <location filename="../plugins/folder/FolderPlugin.cpp" line="19"/>
         <source>Placeholder for a folder shortcut.</source>
         <translation>文件夹快捷方式占位。</translation>
     </message>
 </context>
 <context>
+    <name>FolderSettingsWindow</name>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="13"/>
+        <source>Folder Settings</source>
+        <translation>文件夹设置</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="76"/>
+        <source>Choose which files to show when the folder expands.</source>
+        <translation>选择文件夹展开时要显示的文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="101"/>
+        <source>File directory</source>
+        <translation>文件目录</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="123"/>
+        <source>Filter types</source>
+        <translation>过滤类型</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="146"/>
+        <source>Leave empty or use * to show all types.</source>
+        <translation>留空或使用 * 表示显示所有类型。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="114"/>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="132"/>
+        <source>e.g. png, jpg, txt (comma separated, empty for all)</source>
+        <translation>例如 png, jpg, txt（逗号分隔，留空显示全部）</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="172"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="177"/>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+</context>
+<context>
+    <name>FolderWidget</name>
+    <message>
+        <location filename="../plugins/folder/qml/FolderWidget.qml" line="88"/>
+        <source>No matching files</source>
+        <translation>没有匹配的文件</translation>
+    </message>
+</context>
+<context>
     <name>GeneralSettingsPage</name>
     <message>
-        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="11"/>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="10"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="35"/>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="34"/>
         <source>Interface language</source>
         <translation>界面语言</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="39"/>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="38"/>
         <source>System</source>
         <translation>跟随系统</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="52"/>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="51"/>
         <source>Launch at startup</source>
         <translation>开机启动</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="67"/>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="66"/>
         <source>More options are on the way.</source>
         <translation>更多选项持续完善中。</translation>
     </message>
@@ -204,6 +285,19 @@
     </message>
 </context>
 <context>
+    <name>PluginTitleBar</name>
+    <message>
+        <location filename="../src/ui/components/PluginTitleBar.qml" line="50"/>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/PluginTitleBar.qml" line="50"/>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+</context>
+<context>
     <name>SettingsWindow</name>
     <message>
         <location filename="../src/ui/SettingsWindow.qml" line="13"/>
@@ -224,27 +318,27 @@
 <context>
     <name>TrayController</name>
     <message>
-        <location filename="../src/app/TrayController.cpp" line="75"/>
+        <location filename="../src/app/TrayController.cpp" line="77"/>
         <source>Settings…</source>
         <translation>设置…</translation>
     </message>
     <message>
-        <location filename="../src/app/TrayController.cpp" line="76"/>
+        <location filename="../src/app/TrayController.cpp" line="78"/>
         <source>Plugin Market</source>
         <translation>插件市场</translation>
     </message>
     <message>
-        <location filename="../src/app/TrayController.cpp" line="77"/>
+        <location filename="../src/app/TrayController.cpp" line="79"/>
         <source>Quit</source>
         <translation>退出</translation>
     </message>
     <message>
-        <location filename="../src/app/TrayController.cpp" line="82"/>
+        <location filename="../src/app/TrayController.cpp" line="84"/>
         <source>Hide Main Window</source>
         <translation>隐藏主窗口</translation>
     </message>
     <message>
-        <location filename="../src/app/TrayController.cpp" line="82"/>
+        <location filename="../src/app/TrayController.cpp" line="84"/>
         <source>Show Main Window</source>
         <translation>显示主窗口</translation>
     </message>
@@ -265,12 +359,17 @@
 <context>
     <name>WindowManager</name>
     <message>
-        <location filename="../src/app/WindowManager.cpp" line="131"/>
+        <location filename="../src/app/WindowManager.cpp" line="165"/>
+        <source>Choose folder</source>
+        <translation>选择文件夹</translation>
+    </message>
+    <message>
+        <location filename="../src/app/WindowManager.cpp" line="178"/>
         <source>Choose background image</source>
         <translation>选择背景图片</translation>
     </message>
     <message>
-        <location filename="../src/app/WindowManager.cpp" line="132"/>
+        <location filename="../src/app/WindowManager.cpp" line="179"/>
         <source>Images (*.png *.jpg *.jpeg *.webp *.bmp);;All files (*)</source>
         <translation>图片 (*.png *.jpg *.jpeg *.webp *.bmp);;所有文件 (*)</translation>
     </message>
