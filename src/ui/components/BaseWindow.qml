@@ -3,6 +3,7 @@ import QtQuick
 Window {
     id: root
 
+    property bool showTitleBar: true
     property bool showMinimizeButton: false
     property bool resizable: true
     property string iconSource: ""
@@ -10,7 +11,8 @@ Window {
     // 由 WindowManager 在系统移动/缩放期间置 true，驱动特效暂停
     property bool windowMoving: false
 
-    readonly property real titleBarHeight: titleBar.height
+    // 主窗口隐藏标题栏（showTitleBar=false）时不占标题栏高度，内容可从窗口顶部铺满
+    readonly property real titleBarHeight: root.showTitleBar ? titleBar.height : 0
 
     signal minimizeRequested()
     signal titleBarCloseRequested()
@@ -59,6 +61,7 @@ Window {
         anchors.right: parent.right
         anchors.top: parent.top
         height: 40
+        visible: root.showTitleBar
         title: root.title
         iconSource: root.iconSource
         showMinimizeButton: root.showMinimizeButton

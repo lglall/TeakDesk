@@ -6,6 +6,7 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -29,6 +30,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 
 namespace {
 
@@ -160,6 +162,149 @@ bool folderEntryMatches(const QFileInfo &fileInfo, const DesktopLayout::FolderFi
     return filter.extensions.contains(fileInfo.suffix().toLower());
 }
 
+bool sameLocalPath(const QString &left, const QString &right)
+{
+    if (left.isEmpty() || right.isEmpty())
+        return false;
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    return left.compare(right, Qt::CaseInsensitive) == 0;
+#else
+    return left == right;
+#endif
+}
+
+QString folderEntryAbsolutePath(const QString &rawPath)
+{
+    // 文件夹条目路径校验：接受本地绝对路径或 file:// URL，空值与相对路径返回空
+    QString path = rawPath.trimmed();
+    if (path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
+        const QUrl url(path);
+        path = url.isLocalFile() ? url.toLocalFile() : QString();
+    }
+    if (path.isEmpty() || QDir::isRelativePath(path))
+        return {};
+    return QFileInfo(path).absoluteFilePath();
+}
+
+QString canonicalDirectoryPath(const QString &directoryPath)
+{
+    // 目录规范路径：优先 canonicalFilePath（处理符号链接与盘符大小写），不可用时回退 cleanPath
+    const QFileInfo info(directoryPath);
+    const QString canonical = info.canonicalFilePath();
+    return canonical.isEmpty() ? QDir::cleanPath(info.absoluteFilePath()) : canonical;
+}
+
+QString uniqueDestinationPath(const QDir &directory, const QString &fileName)
+{
+    // 同名冲突自动重命名：note.txt → note (1).txt；无扩展名或点开头文件名保持基础名，循环直到不存在
+    const QString candidate = directory.filePath(fileName);
+    if (!QFileInfo::exists(candidate))
+        return QDir::cleanPath(candidate);
+    const int dot = fileName.lastIndexOf(QLatin1Char('.'));
+    const QString base = dot > 0 ? fileName.left(dot) : fileName;
+    const QString extension = dot > 0 ? fileName.mid(dot) : QString();
+    for (int index = 1; index <= 100000; ++index) {
+        const QString next = directory.filePath(
+            QStringLiteral("%1 (%2)%3").arg(base).arg(index).arg(extension));
+        if (!QFileInfo::exists(next))
+            return QDir::cleanPath(next);
+    }
+    return {};
+}
+
+bool moveFileToDirectory(const QString &sourcePath, const QString &targetDirectoryPath,
+                         bool createDirectory, QString *destinationPath)
+{
+    // 文件移动共用实现（文件插件拖入文件夹 / 文件夹列表条目拖出）：
+    // 先校验源文件与目标目录，再按需创建目标目录；同目录视为无需移动直接成功；
+    // 同名冲突由 uniqueDestinationPath 自动重命名，不覆盖既有文件；
+    // 优先 QFile::rename，跨卷/权限失败回退复制后删除源，删除源失败时清理副本并返回 false
+    if (!destinationPath)
+        return false;
+    destinationPath->clear();
+    const QString source = folderEntryAbsolutePath(sourcePath);
+    if (source.isEmpty())
+        return false;
+    const QFileInfo sourceInfo(source);
+    if (!sourceInfo.exists() || !sourceInfo.isFile() || sourceInfo.fileName().isEmpty())
+        return false;
+    const QString target = targetDirectoryPath.trimmed();
+    if (target.isEmpty() || QDir::isRelativePath(target))
+        return false;
+    const QFileInfo targetInfo(target);
+    if (createDirectory) {
+        if (!QDir().mkpath(targetInfo.absoluteFilePath()))
+            return false;
+    } else if (!targetInfo.exists() || !targetInfo.isDir()) {
+        return false;
+    }
+
+    const QString sourceAbsolute = sourceInfo.absoluteFilePath();
+    const QString targetAbsolute = targetInfo.absoluteFilePath();
+    const QString sourceDirCanonical = canonicalDirectoryPath(sourceInfo.absolutePath());
+    const QString targetCanonical = canonicalDirectoryPath(targetAbsolute);
+    if (sameLocalPath(sourceDirCanonical, targetCanonical)) {
+        *destinationPath = QDir::cleanPath(sourceAbsolute);
+        return true;
+    }
+
+    const QString destination =
+        uniqueDestinationPath(QDir(targetAbsolute), sourceInfo.fileName());
+    if (destination.isEmpty())
+        return false;
+    if (QFile::rename(sourceAbsolute, destination)) {
+        *destinationPath = destination;
+        return true;
+    }
+    if (!QFile::copy(sourceAbsolute, destination))
+        return false;
+    if (!QFile::remove(sourceAbsolute)) {
+        QFile::remove(destination);
+        return false;
+    }
+    *destinationPath = destination;
+    return true;
+}
+
+bool moveFileIntoFolder(const QString &sourcePath, const QString &folderPath)
+{
+    // 文件插件拖到文件夹上：把真实文件移动到文件夹主目录（同名自动重命名）；
+    // 源/目标无效、源已失效或最终移动失败返回 false，由调用方恢复拖动前状态且不建容器
+    QString destinationPath;
+    return moveFileToDirectory(sourcePath, folderPath, false, &destinationPath);
+}
+
+bool moveFileToDesktopDirectory(const QString &sourcePath, const QString &dataDirectory,
+                                QString *destinationPath)
+{
+    // 文件夹条目拖出：将真实文件移动到 <数据目录>/desktop（仅在源有效后懒创建目录）；
+    // 同名自动重命名、优先 rename 失败回退 copy+remove 与拖入共享同一实现
+    if (!destinationPath)
+        return false;
+    destinationPath->clear();
+    const QString root = dataDirectory.trimmed();
+    if (root.isEmpty() || QDir::isRelativePath(root))
+        return false;
+    const QString desktopDirPath = QDir(QDir::cleanPath(root)).filePath(QStringLiteral("desktop"));
+    return moveFileToDirectory(sourcePath, desktopDirPath, true, destinationPath);
+}
+
+QString storageRootPath(const QString &rawPath)
+{
+    // 数据目录根路径：与 AppSettings 语义一致，空值/相对路径/非本地 URL 回退 AppDataLocation；
+    // 目录不要求已存在，首次拖出文件时懒创建 desktop 子目录
+    QString path = rawPath.trimmed();
+    if (path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
+        const QUrl url(path);
+        path = url.isLocalFile() ? url.toLocalFile() : QString();
+    }
+    if (path.isEmpty() || QDir::isRelativePath(path)) {
+        const QString fallback = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        return fallback.isEmpty() ? QString() : QDir::cleanPath(fallback);
+    }
+    return QDir::cleanPath(path);
+}
+
 QFont cardLabelFont()
 {
     // 与 Theme.fontFamily 保持同一平台字体，保证 C++ 换行测量与 QML Text 布局一致
@@ -282,6 +427,20 @@ QRectF nearestFreeGridPosition(const QRectF &desired, const QSizeF &itemSize,
     return base;
 }
 
+QRectF placeNewItem(const QRectF &desired, const QSizeF &itemSize, const QList<QRectF> &obstacles,
+                    const QSizeF &viewport)
+{
+    // 新插件（外部拖入/文件夹条目拖出）统一落点：先以落点为中心按 8px 间距弹开避让已有顶层项，
+    // 弹开后仍不足 8px 时退回最近空网格位；仅移动新插件，不改变已有项
+    QRectF placed = DesktopPlacement::pushOutOfAll(desired, obstacles, viewport,
+                                                  DesktopSnap::kGap, DesktopSnap::kGap);
+    if (!hasRequiredGap(placed, obstacles, DesktopSnap::kGap)) {
+        placed = nearestFreeGridPosition(desired, itemSize, obstacles, viewport,
+                                         DesktopSnap::kGap);
+    }
+    return placed;
+}
+
 } // namespace
 
 DesktopLayout *DesktopLayout::s_instance = nullptr;
@@ -328,6 +487,7 @@ DesktopLayout::DesktopLayout(const QString &filePath, const QString &templateDir
                              const QString &userPluginDirectory, QObject *parent)
     : QAbstractListModel(parent)
     , m_filePath(filePath)
+    , m_dataDirectory(storageRootPath(QString()))
     , m_registry(std::make_unique<PluginRegistry>(
           templateDirectory,
           // 未显式指定用户插件目录时落在 desktop.json 同级 plugins/，保证测试目录隔离
@@ -448,6 +608,59 @@ QVariantList DesktopLayout::availablePlugins() const
     return result;
 }
 
+void DesktopLayout::setCurrentPage(int page)
+{
+    // 双向循环切页：按页数取模（末页下一页回首页、首页上一页回末页），同页无动作。
+    // 暂存当前页、载入目标页并重置模型让 Repeater 重建组件；无动画/Timer，清空拖动状态后写盘。
+    if (m_pageCount <= 0)
+        return;
+    const int target = ((page % m_pageCount) + m_pageCount) % m_pageCount;
+    if (target == m_currentPage)
+        return;
+    m_inactivePages.insert(m_currentPage, m_items);
+    const QList<Item> next = m_inactivePages.value(target);
+    m_inactivePages.remove(target);
+    m_dragRow = -1;
+    m_dragOrigin = QPointF();
+    m_dirty = false;
+    beginResetModel();
+    m_currentPage = target;
+    m_items = next;
+    endResetModel();
+    emit currentPageChanged();
+    save();
+}
+
+void DesktopLayout::compactAfterCurrentPageEmptied()
+{
+    // 当前页删除最后一个插件后为空：移除该空页，其余有插件页保持相对顺序前移，末尾保留一个空页；
+    // 当前页落到新的末尾空页，避免删除后突然显示下一页内容。此时 m_items 已为空，无需再次重置模型。
+    if (!m_items.isEmpty())
+        return;
+    const int oldPageCount = m_pageCount;
+    const int oldCurrentPage = m_currentPage;
+    QList<int> pageIndices = m_inactivePages.keys();
+    pageIndices.append(oldCurrentPage);
+    std::sort(pageIndices.begin(), pageIndices.end());
+    QList<QList<Item>> compacted;
+    for (int oldPage : pageIndices) {
+        if (oldPage == oldCurrentPage)
+            continue;
+        const QList<Item> content = m_inactivePages.value(oldPage);
+        if (!content.isEmpty())
+            compacted.append(content);
+    }
+    m_pageCount = static_cast<int>(compacted.size()) + 1;
+    m_currentPage = m_pageCount - 1;
+    m_inactivePages.clear();
+    for (int page = 0; page < compacted.size(); ++page)
+        m_inactivePages.insert(page, compacted.at(page));
+    if (m_pageCount != oldPageCount)
+        emit pageCountChanged();
+    if (m_currentPage != oldCurrentPage)
+        emit currentPageChanged();
+}
+
 void DesktopLayout::addPlugin(const QString &pluginId)
 {
     // 容器模板只能由拖拽自动创建，市场/外部调用 addPlugin("container") 必须拒绝且不复制模板；
@@ -469,6 +682,7 @@ void DesktopLayout::addPlugin(const QString &pluginId)
     }
 
     // 按两列 × 四行网格放置，超出后循环复用网格位置
+    const bool pageWasEmpty = m_items.isEmpty();
     const int count = static_cast<int>(m_items.size());
     const int column = count % kDefaultColumns;
     const int row = (count / kDefaultColumns) % kDefaultRows;
@@ -486,6 +700,11 @@ void DesktopLayout::addPlugin(const QString &pluginId)
     m_items.append(item);
     endInsertRows();
 
+    // 末尾空页开始有插件：有插件页数 +1，自动追加新的末尾空页并通知圆点更新
+    if (pageWasEmpty) {
+        ++m_pageCount;
+        emit pageCountChanged();
+    }
     m_dirty = false;
     save();
 }
@@ -550,12 +769,8 @@ int DesktopLayout::dropUrls(const QVariantList &urls, qreal dropX, qreal dropY,
         const qreal displayHeight = effectiveHeight(item);
         const QRectF desired(dropX - item.width * 0.5, dropY - displayHeight * 0.5, item.width,
                              displayHeight);
-        QRectF placed = DesktopPlacement::pushOutOfAll(
-            desired, obstacles, viewport, DesktopSnap::kGap, DesktopSnap::kGap);
-        if (!hasRequiredGap(placed, obstacles, DesktopSnap::kGap)) {
-            placed = nearestFreeGridPosition(desired, QSizeF(item.width, displayHeight), obstacles,
-                                             viewport, DesktopSnap::kGap);
-        }
+        const QRectF placed =
+            placeNewItem(desired, QSizeF(item.width, displayHeight), obstacles, viewport);
         item.x = placed.x();
         item.y = placed.y();
         added.append(item);
@@ -564,10 +779,16 @@ int DesktopLayout::dropUrls(const QVariantList &urls, qreal dropX, qreal dropY,
 
     if (added.isEmpty())
         return 0;
+    const bool pageWasEmpty = m_items.isEmpty();
     const int firstRow = static_cast<int>(m_items.size());
     beginInsertRows(QModelIndex(), firstRow, firstRow + static_cast<int>(added.size()) - 1);
     m_items.append(added);
     endInsertRows();
+    // 末尾空页拖入插件后同样追加新的末尾空页，保持始终有一个空页
+    if (pageWasEmpty) {
+        ++m_pageCount;
+        emit pageCountChanged();
+    }
     save();
     return static_cast<int>(added.size());
 }
@@ -653,6 +874,8 @@ void DesktopLayout::removeItem(int row)
     QList<Item> working = m_items;
     working.removeAt(row);
     applyWorking(working, true);
+    if (m_items.isEmpty())
+        compactAfterCurrentPageEmptied();
     m_dirty = true;
     save();
     m_dirty = false;
@@ -670,6 +893,8 @@ void DesktopLayout::removeChild(int containerRow, int childIndex)
     working[containerRow].children.removeAt(childIndex);
     normalizeContainerAfterRemoval(working, containerRow, QSizeF());
     applyWorking(working, false);
+    if (m_items.isEmpty())
+        compactAfterCurrentPageEmptied();
     m_dirty = true;
     save();
     m_dirty = false;
@@ -677,10 +902,11 @@ void DesktopLayout::removeChild(int containerRow, int childIndex)
 
 void DesktopLayout::finishItemDrop(int row, qreal viewportWidth, qreal viewportHeight)
 {
-    // 顶层拖动松手：统一在此做防重叠（轻微弹开 / 轻微跨越交换 / 严重重叠建容器或吸收）
+    // 顶层拖动松手：文件插件落到已绑定主目录的文件夹上优先移动真实文件（不建容器）；
+    // 其余统一在此做防重叠（轻微弹开 / 轻微跨越交换 / 严重重叠建容器或吸收）
     if (row < 0 || row >= m_items.size())
         return;
-    // 拖动前位置用于判定“是否跨越对方中心”，需在清空 m_dragRow 前取出
+    // 拖动前位置用于判定“是否跨越对方中心”与文件移动失败恢复，需在清空 m_dragRow 前取出
     const bool hasDragOrigin = (m_dragRow == row);
     const QPointF dragOrigin = m_dragOrigin;
     m_dragRow = -1;
@@ -697,10 +923,6 @@ void DesktopLayout::finishItemDrop(int row, qreal viewportWidth, qreal viewportH
                                                              DesktopSnap::kGap);
     working[row].x = clamped.x();
     working[row].y = clamped.y();
-
-    bool structural = false;
-    resolveDrop(working, row, viewportWidth, viewportHeight, structural, dragOrigin,
-                hasDragOrigin);
 
     const auto sameItem = [](const Item &a, const Item &b) {
         if (a.pluginId != b.pluginId || a.instanceId != b.instanceId || a.path != b.path
@@ -721,6 +943,48 @@ void DesktopLayout::finishItemDrop(int row, qreal viewportWidth, qreal viewportH
         }
         return true;
     };
+
+    // 文件插件拖到文件夹插件上：优先移动真实文件并移除桌面文件插件，不参与容器创建/吸收
+    if (working.at(row).pluginId == QStringLiteral("file")) {
+        QString folderPath;
+        if (findFolderDropTarget(working, itemRect(working.at(row)), &folderPath)) {
+            if (moveFileIntoFolder(working.at(row).path, folderPath)) {
+                m_folderEntriesCache.clear();
+                working.removeAt(row);
+                applyWorking(working, true);
+                m_dirty = true;
+                save();
+                m_dirty = false;
+                return;
+            }
+            // 移动失败：撤销本次拖动（恢复拖动前位置），避免在文件夹上产生容器或重叠
+            if (hasDragOrigin) {
+                working[row].x = dragOrigin.x();
+                working[row].y = dragOrigin.y();
+            }
+            bool changed = working.size() != m_items.size();
+            if (!changed) {
+                for (int i = 0; i < working.size(); ++i) {
+                    if (!sameItem(working.at(i), m_items.at(i))) {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            applyWorking(working, false);
+            if (changed) {
+                m_dirty = true;
+                save();
+                m_dirty = false;
+            }
+            return;
+        }
+    }
+
+    bool structural = false;
+    resolveDrop(working, row, viewportWidth, viewportHeight, structural, dragOrigin,
+                hasDragOrigin);
+
     bool changed = structural || working.size() != m_items.size();
     if (!changed) {
         for (int i = 0; i < working.size(); ++i) {
@@ -761,6 +1025,28 @@ void DesktopLayout::finishChildDrag(int containerRow, int childIndex, qreal drop
 
     const QSizeF viewport(viewportWidth, viewportHeight);
     const QRectF containerRect = itemRect(container);
+
+    // 文件子项拖到文件夹上（顶层或容器内子项）：优先移动真实文件并移除子项，不参与重排/脱离/建容器
+    if (child.pluginId == QStringLiteral("file")) {
+        const QRectF dropRect(dropX, dropY, child.width, effectiveChildHeight(child));
+        QString folderPath;
+        if (findFolderDropTarget(m_items, dropRect, &folderPath)) {
+            if (moveFileIntoFolder(child.path, folderPath)) {
+                m_folderEntriesCache.clear();
+                QList<Item> working = m_items;
+                working[containerRow].children.removeAt(childIndex);
+                normalizeContainerAfterRemoval(working, containerRow, viewport);
+                applyWorking(working, true);
+                m_dirty = true;
+                save();
+                m_dirty = false;
+                return;
+            }
+            // 移动失败：保持子项与容器模型不变，QML 结束拖动后回到原槽位
+            return;
+        }
+    }
+
     const QPointF center(dropX + child.width * 0.5,
                          dropY + effectiveChildHeight(child) * 0.5);
     const bool insideContainer = center.x() >= containerRect.left()
@@ -844,6 +1130,161 @@ void DesktopLayout::finishChildDrag(int containerRow, int childIndex, qreal drop
     m_dirty = true;
     save();
     m_dirty = false;
+}
+
+bool DesktopLayout::dropFolderEntryToDesktop(int row, int childIndex, const QString &entryPath,
+                                             qreal dropX, qreal dropY, qreal viewportWidth,
+                                             qreal viewportHeight)
+{
+    // 文件夹列表条目拖出：仅文件条目允许；松手必须落在源文件夹之外；
+    // 真实文件移动到 <数据目录>/desktop（同名自动重命名），成功后刷新源文件夹列表并追加顶层 file 插件
+    if (!qIsFinite(dropX) || !qIsFinite(dropY) || !qIsFinite(viewportWidth)
+        || !qIsFinite(viewportHeight) || viewportWidth <= 0.0 || viewportHeight <= 0.0)
+        return false;
+    QRectF folderRect;
+    if (!folderBindingAt(row, childIndex, nullptr, nullptr, nullptr, &folderRect))
+        return false;
+    if (folderRect.contains(QPointF(dropX, dropY)))
+        return false;
+
+    // 仅允许拖出当前列表中可见的真实文件条目；子文件夹条目与外部已变更的条目拒绝
+    const QString sourcePath = resolveFolderEntry(row, childIndex, entryPath, true);
+    if (sourcePath.isEmpty())
+        return false;
+
+    // 先校验内置 file 元数据再移动文件，避免移动成功后无法创建桌面插件
+    const PluginRegistry::PluginInfo *baseInfo = baseInfoFor(QStringLiteral("file"));
+    const PluginRegistry::PluginInfo *pluginInfo =
+        baseInfo ? infoFor(QString(), QStringLiteral("file")) : nullptr;
+    if (!baseInfo || !pluginInfo)
+        return false;
+
+    QString destinationPath;
+    if (!moveFileToDesktopDirectory(sourcePath, m_dataDirectory, &destinationPath))
+        return false;
+
+    Item item;
+    item.pluginId = QStringLiteral("file");
+    item.path = destinationPath;
+    item.width = pluginInfo->width;
+    item.height = pluginInfo->height;
+    relayout(item);
+
+    const QSizeF viewport(viewportWidth, viewportHeight);
+    QList<QRectF> obstacles;
+    obstacles.reserve(m_items.size() + 1);
+    for (const Item &existing : m_items)
+        obstacles.append(itemRect(existing));
+    const qreal displayHeight = effectiveHeight(item);
+    const QRectF desired(dropX - item.width * 0.5, dropY - displayHeight * 0.5, item.width,
+                         displayHeight);
+    const QRectF placed = placeNewItem(desired, QSizeF(item.width, displayHeight), obstacles,
+                                       viewport);
+    item.x = placed.x();
+    item.y = placed.y();
+
+    QList<Item> working = m_items;
+    working.append(item);
+    m_folderEntriesCache.clear();
+    applyWorking(working, true);
+    m_dirty = true;
+    save();
+    m_dirty = false;
+    return true;
+}
+
+bool DesktopLayout::openFolderEntry(int row, int childIndex, const QString &entryPath)
+{
+    // 双击打开：与拖出共用目标解析与条目校验，但文件与子文件夹均允许；
+    // 额外校验条目在文件系统仍存在（防止条目缓存过期），成功只发信号不写盘、不读取文件内容
+    const QString entryAbsolute = resolveFolderEntry(row, childIndex, entryPath, false);
+    if (entryAbsolute.isEmpty())
+        return false;
+    const QFileInfo entryInfo(entryAbsolute);
+    if (!entryInfo.exists() || (!entryInfo.isFile() && !entryInfo.isDir()))
+        return false;
+    emit folderEntryOpenRequested(entryAbsolute);
+    return true;
+}
+
+bool DesktopLayout::folderBindingAt(int row, int childIndex, QString *folderPath,
+                                    QStringList *extraPaths, FolderFilter *filter,
+                                    QRectF *folderRect) const
+{
+    // 目标顶层或容器本身折叠则拒绝；容器子项折叠时内容不可见也拒绝；
+    // 仅接受绑定主目录非空的 folder 插件，顶层与容器子项分别输出对应矩形供拖出范围判断
+    if (row < 0 || row >= m_items.size())
+        return false;
+    const Item &top = m_items.at(row);
+    if (top.collapsed)
+        return false;
+    QString path;
+    QStringList paths;
+    FolderFilter folderFilter;
+    QRectF rect;
+    if (childIndex >= 0) {
+        if (!isContainer(top) || childIndex >= top.children.size())
+            return false;
+        const Child &child = top.children.at(childIndex);
+        if (child.pluginId != QStringLiteral("folder") || child.collapsed)
+            return false;
+        path = child.path;
+        paths = child.extraPaths;
+        folderFilter = child.filter;
+        const QPointF pos = childIndex < top.childPositions.size()
+                                ? top.childPositions.at(childIndex)
+                                : QPointF(kContainerPadding, kPluginHeader + kContainerPadding);
+        const QRectF containerRect = itemRect(top);
+        rect = QRectF(containerRect.left() + pos.x(), containerRect.top() + pos.y(),
+                      child.width, effectiveChildHeight(child));
+    } else {
+        if (top.pluginId != QStringLiteral("folder"))
+            return false;
+        path = top.path;
+        paths = top.extraPaths;
+        folderFilter = top.filter;
+        rect = itemRect(top);
+    }
+    if (path.trimmed().isEmpty())
+        return false;
+    if (folderPath)
+        *folderPath = path;
+    if (extraPaths)
+        *extraPaths = paths;
+    if (filter)
+        *filter = folderFilter;
+    if (folderRect)
+        *folderRect = rect;
+    return true;
+}
+
+QString DesktopLayout::resolveFolderEntry(int row, int childIndex, const QString &entryPath,
+                                          bool fileOnly) const
+{
+    // 路径统一规范为本地绝对路径后与当前列表（folderEntriesFor，可能命中缓存）逐项比较；
+    // fileOnly 用于拖出拦截子文件夹条目，双击打开允许文件与子文件夹
+    QString folderPath;
+    QStringList extraPaths;
+    FolderFilter filter;
+    if (!folderBindingAt(row, childIndex, &folderPath, &extraPaths, &filter, nullptr))
+        return {};
+    const QString normalizedEntry = folderEntryAbsolutePath(entryPath);
+    if (normalizedEntry.isEmpty())
+        return {};
+    const QVariantList entries =
+        folderEntriesFor(QStringLiteral("folder"), folderPath, extraPaths, filter);
+    for (const QVariant &value : entries) {
+        const QVariantMap entry = value.toMap();
+        if (fileOnly && entry.value(QStringLiteral("isDir")).toBool())
+            continue;
+        const QString entryFile =
+            folderEntryAbsolutePath(entry.value(QStringLiteral("path")).toString());
+        if (entryFile.isEmpty())
+            continue;
+        if (sameLocalPath(entryFile, normalizedEntry))
+            return entryFile;
+    }
+    return {};
 }
 
 QVariantMap DesktopLayout::snapPosition(int row, qreal x, qreal y, qreal viewportWidth,
@@ -1023,19 +1464,30 @@ QVariantMap DesktopLayout::resizeChild(int row, int childIndex, qreal startWidth
     return childRectMap(container, childIndex);
 }
 
+void DesktopLayout::setDataDirectory(const QString &dataDirectory)
+{
+    // 仅影响后续拖出文件的目标根目录，不迁移已有文件或模型路径；空值/相对路径回退默认 AppDataLocation
+    m_dataDirectory = storageRootPath(dataDirectory);
+}
+
 QStringList DesktopLayout::activePluginIds() const
 {
-    // 当前桌面实际引用的模板 id 集合（顶层与容器子项去重），用于测试与状态核对
+    // 全部桌面页实际引用的插件 id 集合（顶层与容器子项去重），用于测试与实例引用核对
     QStringList ids;
     const auto append = [&ids](const QString &pluginId) {
         if (!pluginId.isEmpty() && !ids.contains(pluginId))
             ids.append(pluginId);
     };
-    for (const Item &item : m_items) {
-        append(item.pluginId);
-        for (const Child &child : item.children)
-            append(child.pluginId);
-    }
+    const auto appendItems = [&append](const QList<Item> &items) {
+        for (const Item &item : items) {
+            append(item.pluginId);
+            for (const Child &child : item.children)
+                append(child.pluginId);
+        }
+    };
+    appendItems(m_items);
+    for (auto it = m_inactivePages.cbegin(); it != m_inactivePages.cend(); ++it)
+        appendItems(it.value());
     ids.sort();
     return ids;
 }
@@ -1250,7 +1702,7 @@ QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QStr
 {
     // 文件夹列表条目：只读目录元数据（不读取文件内容），按绑定目录顺序深度优先枚举；
     // 子文件夹始终显示且不受扩展名过滤影响；递归时跳过隐藏项与符号链接目录，并用规范目录路径防循环；
-    // 绝对路径去重、总量上限 100 项；结果按全部目录+过滤条件缓存，仅在设置变更时清空
+    // 绝对路径去重、总量上限 100 项；结果按全部目录+过滤条件缓存，仅在设置变更/文件移入移出时清空
     if (pluginId != QStringLiteral("folder"))
         return {};
     const QStringList roots = allFolderPaths(path, extraPaths);
@@ -1269,9 +1721,18 @@ QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QStr
         if (seenEntries.contains(absolutePath))
             return;
         seenEntries.append(absolutePath);
+        const bool isDir = info.isDir();
+        const QDateTime modified = info.lastModified();
         entries.append(QVariantMap{
             {QStringLiteral("name"), info.fileName()},
             {QStringLiteral("iconSource"), pathIconUrl(absolutePath).toString()},
+            // path/isDir 供文件夹列表文件条目拖出与 QML 区分文件/子文件夹；
+            // modifiedMs/sizeBytes 供悬停提示显示，均来自既有 QFileInfo（不额外读盘、不读取文件内容），不参与持久化
+            {QStringLiteral("path"), absolutePath},
+            {QStringLiteral("isDir"), isDir},
+            {QStringLiteral("modifiedMs"),
+             modified.isValid() ? modified.toMSecsSinceEpoch() : qint64(-1)},
+            {QStringLiteral("sizeBytes"), isDir ? qint64(-1) : info.size()},
         });
     };
 
@@ -1592,13 +2053,63 @@ QSet<QString> DesktopLayout::referencedInstanceIds(const QList<Item> &items)
 
 void DesktopLayout::cleanupRemovedInstances(const QList<Item> &before, const QList<Item> &after)
 {
-    // 删除条目/子项、容器析构或整体移除后，仅清理不再被任何条目引用的实例目录
+    // 删除条目/子项、容器析构或整体移除后，仅清理不再被任何条目引用的实例目录（含其它桌面页）
     const QSet<QString> previous = referencedInstanceIds(before);
-    const QSet<QString> current = referencedInstanceIds(after);
+    QSet<QString> current = referencedInstanceIds(after);
+    for (auto it = m_inactivePages.cbegin(); it != m_inactivePages.cend(); ++it)
+        current.unite(referencedInstanceIds(it.value()));
     for (const QString &instanceId : previous) {
         if (!current.contains(instanceId))
             m_registry->removeInstance(instanceId);
     }
+}
+
+bool DesktopLayout::findFolderDropTarget(const QList<Item> &items, const QRectF &dropRect,
+                                         QString *folderPath) const
+{
+    // 文件落点与文件夹深度重叠（>24px，沿用容器判定阈值）时视为拖入目标；多目标取重叠最深者；
+    // 只考虑已绑定主目录（path 非空）的顶层文件夹与未折叠容器内的文件夹子项
+    if (!folderPath)
+        return false;
+    folderPath->clear();
+    qreal bestDepth = DesktopPlacement::kOverlapThreshold;
+    bool found = false;
+    const auto consider = [&dropRect, &bestDepth, &found, folderPath](const QRectF &rect,
+                                                                      const QString &path) {
+        const QString trimmed = path.trimmed();
+        if (trimmed.isEmpty())
+            return;
+        const DesktopPlacement::Overlap overlap = DesktopPlacement::overlap(dropRect, rect);
+        if (!DesktopPlacement::isDeepOverlap(overlap) || overlap.depth() <= bestDepth)
+            return;
+        bestDepth = overlap.depth();
+        *folderPath = trimmed;
+        found = true;
+    };
+    for (const Item &item : items) {
+        if (isContainer(item)) {
+            // 折叠容器隐藏子项，不把其中的文件夹当作放置目标
+            if (item.collapsed)
+                continue;
+            const QRectF containerRect = itemRect(item);
+            for (int i = 0; i < item.children.size(); ++i) {
+                const Child &child = item.children.at(i);
+                if (child.pluginId != QStringLiteral("folder"))
+                    continue;
+                const QPointF pos = i < item.childPositions.size()
+                                        ? item.childPositions.at(i)
+                                        : QPointF(kContainerPadding,
+                                                  kPluginHeader + kContainerPadding);
+                consider(QRectF(containerRect.left() + pos.x(), containerRect.top() + pos.y(),
+                                child.width, effectiveChildHeight(child)),
+                         child.path);
+            }
+            continue;
+        }
+        if (item.pluginId == QStringLiteral("folder"))
+            consider(itemRect(item), item.path);
+    }
+    return found;
 }
 
 void DesktopLayout::resolveDrop(QList<Item> &items, int movedRow, qreal viewportWidth,
@@ -2066,8 +2577,38 @@ void DesktopLayout::load()
         return true;
     };
 
-    const QJsonArray items = document.object().value(QStringLiteral("items")).toArray();
-    QList<Item> loaded;
+    const QJsonObject rootObject = document.object();
+    // 页数由条目重新计算（旧 pageCount 字段忽略）；currentPage 缺省/负值/非数值回退 0，
+    // 后续若指向空页或越界则打开末尾空页。
+    const QJsonValue currentPageValue = rootObject.value(QStringLiteral("currentPage"));
+    bool hasCurrentPage = false;
+    int requestedCurrentPage = 0;
+    if (currentPageValue.isDouble() && qIsFinite(currentPageValue.toDouble())
+        && currentPageValue.toDouble() >= 0.0) {
+        const double rawPage = currentPageValue.toDouble();
+        hasCurrentPage = true;
+        requestedCurrentPage = rawPage >= static_cast<double>(std::numeric_limits<int>::max())
+                                   ? std::numeric_limits<int>::max()
+                                   : qRound(rawPage);
+    }
+
+    const QJsonArray items = rootObject.value(QStringLiteral("items")).toArray();
+    QHash<int, QList<Item>> loadedPages;
+    const auto appendLoaded = [&loadedPages](int page, const Item &item) {
+        loadedPages[page].append(item);
+    };
+    // 条目 page 缺省 0；负值/非数值按 0，超大值夹到 int 上限（页号仅用于升序压缩排序）
+    const auto pageForObject = [](const QJsonObject &object) {
+        const QJsonValue value = object.value(QStringLiteral("page"));
+        if (!value.isDouble() || !qIsFinite(value.toDouble()))
+            return 0;
+        const double raw = value.toDouble();
+        if (raw <= 0.0)
+            return 0;
+        if (raw >= static_cast<double>(std::numeric_limits<int>::max()))
+            return std::numeric_limits<int>::max();
+        return qRound(raw);
+    };
     for (const QJsonValue &value : items) {
         if (!value.isObject())
             continue;
@@ -2084,6 +2625,7 @@ void DesktopLayout::load()
         const qreal y = yValue.toDouble();
         if (!qIsFinite(x) || !qIsFinite(y))
             continue;
+        const int itemPage = pageForObject(object);
 
         if (baseInfo->isContainer) {
             QList<Child> parsedChildren;
@@ -2153,7 +2695,7 @@ void DesktopLayout::load()
                 containerItem.x = x;
                 containerItem.y = y;
                 containerItem.children = parsedChildren;
-                loaded.append(dissolveContainer(containerItem));
+                appendLoaded(itemPage, dissolveContainer(containerItem));
                 continue;
             }
             QString installedContainerId;
@@ -2175,7 +2717,7 @@ void DesktopLayout::load()
             relayout(item);
             if (!titleBarVisibleFor(item.instanceId, item.pluginId, item.width, item.height))
                 item.collapsed = false;
-            loaded.append(item);
+            appendLoaded(itemPage, item);
             continue;
         }
 
@@ -2219,17 +2761,44 @@ void DesktopLayout::load()
         item.collapsed = object.value(QStringLiteral("collapsed")).toBool(false);
         if (!titleBarVisibleFor(item.instanceId, item.pluginId, width, height))
             item.collapsed = false;
-        loaded.append(item);
+        appendLoaded(itemPage, item);
     }
-    m_items = loaded;
+    // 非空旧页按 page 升序压缩为连续有插件页 0..N-1，末尾始终追加一个空页 N
+    QList<int> occupiedPages;
+    for (auto it = loadedPages.cbegin(); it != loadedPages.cend(); ++it) {
+        if (!it.value().isEmpty())
+            occupiedPages.append(it.key());
+    }
+    std::sort(occupiedPages.begin(), occupiedPages.end());
+    QList<QList<Item>> filledPages;
+    filledPages.reserve(occupiedPages.size());
+    for (int oldPage : occupiedPages)
+        filledPages.append(loadedPages.value(oldPage));
+    const int filledCount = static_cast<int>(filledPages.size());
+    int resolvedCurrentPage = 0;
+    if (hasCurrentPage) {
+        const int matchedIndex = occupiedPages.indexOf(requestedCurrentPage);
+        // 当前页对应原非空页则映射到压缩后页号；原为空页/越界则打开末尾空页
+        resolvedCurrentPage = matchedIndex >= 0 ? matchedIndex : filledCount;
+    }
+    m_pageCount = filledCount + 1;
+    m_currentPage = qBound(0, resolvedCurrentPage, m_pageCount - 1);
+    m_items = m_currentPage < filledCount ? filledPages.value(m_currentPage) : QList<Item>();
+    m_inactivePages.clear();
+    for (int page = 0; page < m_pageCount; ++page) {
+        if (page == m_currentPage)
+            continue;
+        m_inactivePages.insert(page, page < filledCount ? filledPages.value(page) : QList<Item>());
+    }
     if (migrated)
         save();
 }
 
 void DesktopLayout::save() const
 {
-    // 写 version=2；容器只存 children 不存宽高（由子项推导）；collapsed 仅在插件显示标题栏且为 true 时写入
-    // 文件夹多目录时写 paths 数组（首项与 path 相同）；旧版本仅含 path，保持向后兼容
+    // 写 version=2；根 pageCount 为派生值（有插件页数 + 1，末尾始终一个空页），currentPage 为当前页，
+    // 条目不写 page 表示第 0 页、其余仅在 page>0 时写入；容器只存 children 不存宽高（由子项推导）；
+    // collapsed 仅在插件显示标题栏且为 true 时写入；文件夹多目录时写 paths 数组（首项与 path 相同）
     const auto writeFolderPaths = [](QJsonObject &object, const QString &path,
                                      const QStringList &extraPaths) {
         if (path.isEmpty() || extraPaths.isEmpty())
@@ -2241,59 +2810,72 @@ void DesktopLayout::save() const
         object.insert(QStringLiteral("paths"), paths);
     };
     QJsonArray items;
-    for (const Item &item : m_items) {
-        QJsonObject object;
-        object.insert(QStringLiteral("pluginId"), item.pluginId);
-        if (!item.instanceId.isEmpty())
-            object.insert(QStringLiteral("instanceId"), item.instanceId);
-        object.insert(QStringLiteral("x"), item.x);
-        object.insert(QStringLiteral("y"), item.y);
-        // 仅文件/文件夹插件持久化本地绝对路径（真实名称与系统图标来源）；文件夹额外持久化非默认过滤条件
-        if (usesFileIconFor(item.instanceId, item.pluginId) && !item.path.isEmpty())
-            object.insert(QStringLiteral("path"), item.path);
-        if (item.pluginId == QStringLiteral("folder")) {
-            writeFolderPaths(object, item.path, item.extraPaths);
-            if (item.filter != FolderFilter{})
-                object.insert(QStringLiteral("filter"), folderFilterToJson(item.filter));
-        }
-        if (item.collapsed
-            && titleBarVisibleFor(item.instanceId, item.pluginId, item.width, item.height))
-            object.insert(QStringLiteral("collapsed"), true);
-        if (isContainer(item)) {
-            if (item.children.size() < 2)
-                continue;
-            QJsonArray children;
-            for (const Child &child : item.children) {
-                QJsonObject childObject;
-                childObject.insert(QStringLiteral("pluginId"), child.pluginId);
-                if (!child.instanceId.isEmpty())
-                    childObject.insert(QStringLiteral("instanceId"), child.instanceId);
-                childObject.insert(QStringLiteral("width"), child.width);
-                childObject.insert(QStringLiteral("height"), child.height);
-                if (usesFileIconFor(child.instanceId, child.pluginId) && !child.path.isEmpty())
-                    childObject.insert(QStringLiteral("path"), child.path);
-                if (child.pluginId == QStringLiteral("folder")) {
-                    writeFolderPaths(childObject, child.path, child.extraPaths);
-                    if (child.filter != FolderFilter{})
-                        childObject.insert(QStringLiteral("filter"),
-                                           folderFilterToJson(child.filter));
-                }
-                if (child.collapsed
-                    && titleBarVisibleFor(child.instanceId, child.pluginId, child.width,
-                                          child.height))
-                    childObject.insert(QStringLiteral("collapsed"), true);
-                children.append(childObject);
+    // 当前页与其它页扁平写入同一 items 数组，依靠 page 字段区分所属桌面页
+    const auto appendPageItems = [&](const QList<Item> &pageItems, int page) {
+        for (const Item &item : pageItems) {
+            QJsonObject object;
+            object.insert(QStringLiteral("pluginId"), item.pluginId);
+            if (!item.instanceId.isEmpty())
+                object.insert(QStringLiteral("instanceId"), item.instanceId);
+            if (page > 0)
+                object.insert(QStringLiteral("page"), page);
+            object.insert(QStringLiteral("x"), item.x);
+            object.insert(QStringLiteral("y"), item.y);
+            // 仅文件/文件夹插件持久化本地绝对路径（真实名称与系统图标来源）；文件夹额外持久化非默认过滤条件
+            if (usesFileIconFor(item.instanceId, item.pluginId) && !item.path.isEmpty())
+                object.insert(QStringLiteral("path"), item.path);
+            if (item.pluginId == QStringLiteral("folder")) {
+                writeFolderPaths(object, item.path, item.extraPaths);
+                if (item.filter != FolderFilter{})
+                    object.insert(QStringLiteral("filter"), folderFilterToJson(item.filter));
             }
-            object.insert(QStringLiteral("children"), children);
-        } else {
-            object.insert(QStringLiteral("width"), item.width);
-            object.insert(QStringLiteral("height"), item.height);
+            if (item.collapsed
+                && titleBarVisibleFor(item.instanceId, item.pluginId, item.width, item.height))
+                object.insert(QStringLiteral("collapsed"), true);
+            if (isContainer(item)) {
+                if (item.children.size() < 2)
+                    continue;
+                QJsonArray children;
+                for (const Child &child : item.children) {
+                    QJsonObject childObject;
+                    childObject.insert(QStringLiteral("pluginId"), child.pluginId);
+                    if (!child.instanceId.isEmpty())
+                        childObject.insert(QStringLiteral("instanceId"), child.instanceId);
+                    childObject.insert(QStringLiteral("width"), child.width);
+                    childObject.insert(QStringLiteral("height"), child.height);
+                    if (usesFileIconFor(child.instanceId, child.pluginId)
+                        && !child.path.isEmpty())
+                        childObject.insert(QStringLiteral("path"), child.path);
+                    if (child.pluginId == QStringLiteral("folder")) {
+                        writeFolderPaths(childObject, child.path, child.extraPaths);
+                        if (child.filter != FolderFilter{})
+                            childObject.insert(QStringLiteral("filter"),
+                                               folderFilterToJson(child.filter));
+                    }
+                    if (child.collapsed
+                        && titleBarVisibleFor(child.instanceId, child.pluginId, child.width,
+                                              child.height))
+                        childObject.insert(QStringLiteral("collapsed"), true);
+                    children.append(childObject);
+                }
+                object.insert(QStringLiteral("children"), children);
+            } else {
+                object.insert(QStringLiteral("width"), item.width);
+                object.insert(QStringLiteral("height"), item.height);
+            }
+            items.append(object);
         }
-        items.append(object);
+    };
+    for (int page = 0; page < m_pageCount; ++page) {
+        const QList<Item> &pageItems =
+            page == m_currentPage ? m_items : m_inactivePages.value(page);
+        appendPageItems(pageItems, page);
     }
 
     QJsonObject root;
     root.insert(QStringLiteral("version"), 2);
+    root.insert(QStringLiteral("pageCount"), m_pageCount);
+    root.insert(QStringLiteral("currentPage"), m_currentPage);
     root.insert(QStringLiteral("items"), items);
 
     // QSaveFile 原子替换，避免写盘中断损坏 desktop.json

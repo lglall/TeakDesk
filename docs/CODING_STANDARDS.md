@@ -50,7 +50,7 @@
 - 阻塞 GUI 线程（同步网络、大文件 IO、长耗时计算）。
 - 在 `src/platform/` 之外包含平台头文件或调用平台 API（`windows.h`、`AppKit` 等）。
 - 引入架构与技术栈文档之外的 Qt 模块或第三方库。
-- 轮询定时器（包括"状态检查"类 `QTimer`、`QTRY_*` 之外的循环等待）。
+- 轮询定时器（包括"状态检查"类 `QTimer`、`QTRY_*` 之外的循环等待）；仅允许事件驱动的单次定时器（`setSingleShot(true)` 或 QML `repeat: false`），用完/离开/隐藏即停并在 `docs/PERFORMANCE.md` 登记（`DeskSdkSys` 共享时间源按订阅懒创建按时间边界对齐单次 `QTimer`；`EffectLayer` 拖动去抖 250 ms；`DesktopSurface` 文件夹条目悬停提示延时 500 ms）。QML `Timer` 尽量少用而非绝对禁止，不得引入常驻或周期性定时器。
 - 魔法数字/硬编码文案：重复出现的值必须成为命名常量或令牌。
 - 复制粘贴已有实现：同类逻辑、平台判断、状态解析、布局片段应复用现有纯函数/组件或抽取共享助手。
 
@@ -59,8 +59,17 @@
 - 插件分为 QML 脚本模板与内置插件：模板目录 `plugin-templates/<id>/`（`<id>` 与 `plugin.json` 的 `id` 一致，仅 `weather`/`clock`/`container`），每个目录含 `plugin.json` 清单、入口 QML 脚本（`script` 指定的相对路径）与可选图片/图标；`file`/`folder` 为内置插件，元数据内置于 `PluginRegistry::buildBuiltins()`，界面 QML 位于 `src/ui/components/FileWidget.qml` / `FolderWidget.qml` 并通过 qrc 加载，不进入模板目录。不再使用独立 CMake 子项目、动态库、`QPluginLoader` 或 `TeakDeskPlugin.h`。
 - 清单 `plugin.json` 必填 `id`、`name`、`description`、`translationContext`、`script`、`width`、`height`、`resizable`、`titleBarVisible`；可选 `minWidth`/`minHeight`（默认等于宽高）、`maxWidth`/`maxHeight`（`0` 表示无插件内上限）、`container`（默认 `false`）、`backgroundVisible`（默认 `true`）、`usesFileIcon`（默认 `false`）。`script` 必须为插件目录内存在的相对路径，禁止绝对路径或 `..` 越界；`titleBarVisible` 取 `"always"`、`"never"` 或 `{"whenLargerThan":{"width":N,"height":M}}`（N/M 为正数，任一边超过时显示）；类型或取值非法、目录名与 `id` 不一致时跳过该模板/实例。模板扫描与实例扫描忽略保留 id `file`/`folder` 的残留目录。
 - 模板复制与实例生命周期：点击添加（模板插件）、自动创建容器或旧数据迁移时，由 `PluginRegistry::installInstance()` 把模板目录完整递归复制到用户插件目录 `AppDataLocation/plugins/<id>-<8位hex>/`（唯一实例目录，`instanceId` 即目录名）；`desktop.json` 对模板条目同时保存 `pluginId` 与 `instanceId`，模型 `pluginId` 保持模板 id；未引用模板不复制不解析；删除模板条目/子项、容器析构或整体删除后，对不再被引用的实例调用 `removeInstance()` 递归删除目录。内置 `file`/`folder` 不复制实例、不写 `instanceId`，`installInstance` 拒绝内置 id，加载到带非空 `instanceId` 的内置条目视为异常跳过。阶段一不实现脚本热重载。
-- 宿主布局按插件元数据/清单声明消费 `titleBarVisible`（按当前宽高判定）、`backgroundVisible`（是否绘制卡片底色/静止边框）与 `usesFileIcon`（是否按 `path` 显示真实文件名与系统图标）；文件/文件夹的阶段一宿主特判仍按内置 `pluginId` 保留。插件 QML 根组件必须暴露 `pluginName`、`titleBarVisible` 与 `iconSource` 属性（可复用 `PluginPlaceholder`，或自绘根组件并复用 `PluginPlaceholder` 作为子项），只允许 `import QtQuick` 与 `import TeakDesk`；不得自行拼装 `image://fileicon` 地址、不得写业务逻辑、硬编码颜色/间距/圆角、引入动画/`Timer`/网络或平台 API；插件间不得互相引用。
+- 宿主布局按插件元数据/清单声明消费 `titleBarVisible`（按当前宽高判定）、`backgroundVisible`（是否绘制卡片底色/静止边框）与 `usesFileIcon`（是否按 `path` 显示真实文件名与系统图标）；文件/文件夹的阶段一宿主特判仍按内置 `pluginId` 保留。插件 QML 根组件必须暴露 `pluginName`、`titleBarVisible` 与 `iconSource` 属性（可复用 `PluginPlaceholder`，或自绘根组件并复用 `PluginPlaceholder` 作为子项），只允许 `import QtQuick` 与 `import TeakDesk`；不得自行拼装 `image://fileicon` 地址、不得写业务逻辑、硬编码颜色/间距/圆角、引入轮询 `Timer`/网络或平台 API（`Timer` 尽量不用，确需单次事件驱动延时须登记且用完即停），除时钟数字翻页按 `docs/UI_DESIGN.md` 第 6 节例外二允许的单次短时动画外不得引入动画；插件间不得互相引用。**插件 QML 需要 C++ 能力时统一调用 `deskSDK`（`deskSDK.sys` / `deskSDK.file` / `deskSDK.net` / `deskSDK.db`），不得直接访问宿主 C++ 单例，也不得新增绕过 SDK 的 C++ 暴露接口**；调用 SDK 时检查返回结果的 `ok` 字段并处理 `error`。
+- 持续更新的插件（如时钟）只能通过 `deskSDK.sys` 共享时间源实现：绑定 `deskSDK.sys.currentDateTime` 显示，按需调用 `watchTime()` 获取订阅 id、调用 `unwatchTime(id)` 退订；禁止轮询 `Timer`/循环，QML 插件尽量不使用 `Timer`（确需单次事件驱动延时须按 `docs/PERFORMANCE.md` 登记并即时 `stop()`）；仅时钟数字翻页按 `docs/UI_DESIGN.md` 第 6 节例外二允许 `FlipDigit` 在数字值变化时运行单次短时 `SequentialAnimation`/`NumberAnimation`，其余插件 QML 禁止动画。插件根组件可声明可选 `hostVisible`（默认 `true`），宿主 `DesktopItem` 加载后若检测到该属性会绑定内容区实际可见性（窗口可见、非最小化/隐藏且未折叠），插件应仅在 `hostVisible` 为真时订阅，并在 `hostVisible` 变化、`Component.onCompleted` 与 `Component.onDestruction` 维护订阅状态。
 - 模板与内置插件的英文文案在 `PluginRegistry.cpp` 用 `QT_TRANSLATE_NOOP` 锚点（`ClockPlugin`/`ContainerPlugin`/`FilePlugin`/`FolderPlugin`/`WeatherPlugin` 上下文）提取，运行时经 `QCoreApplication::translate(context, source)` 翻译；模板 QML 与内置 QML 的用户可见文案用 `qsTr()` 并在 `i18n/teakdesk_zh_CN.ts` 维护译文；`lupdate` 命令为 `lupdate src plugin-templates -ts i18n/teakdesk_zh_CN.ts`。
+
+### 2.7 SDK 规范（`src/sdk/`）
+
+- `DeskSDK` 是插件访问宿主 C++ 能力的唯一门面：`QML_ELEMENT` + `QML_SINGLETON` 注册为 `DeskSDK`，同时由 `AppController` 作为 QML 根上下文属性 `deskSDK` 注入（早于主窗口加载）；构造函数必须显式接收 `parent`，不得可默认构造；四个模块 `sys` / `file` / `net` / `db` 为只读 `CONSTANT` 属性、由 `DeskSDK` 持有、声明 `QML_ANONYMOUS`，不单独注册 QML 类型。
+- **完整接口注释**：SDK 所有公开类、属性、方法（含重载）、信号与返回字段必须有完整简体中文 Doxygen 注释，说明模块职责、参数类型/含义与约束、返回值键、错误情况、生命周期/线程限制、性能边界与 QML 示例；注释即 SDK 接口文档源，修改行为时同步更新注释与 `docs/ARCHITECTURE.md` 3.3。
+- 统一结果约定：除只读属性与 `net.request`/`cancel`/`cancelAll`、`db.isOpen`、`sys.env` 等明确标量返回外，方法返回 `QVariantMap`：`ok`（bool）、`error`（QString，成功为空串）及方法特有字段；失败不抛异常，错误文案用 `tr()` 本地化；路径类参数统一用 `DeskSdkUtils::resolveLocalPath()` 解析（绝对本地路径或 `file://` URL）。
+- 性能与生命周期：`net` 的 `QNetworkAccessManager` 与 `db` 的 SQLite 连接首次使用时才创建，析构时中止/关闭；禁止轮询 `Timer`（HTTP 超时用 `QNetworkRequest::setTransferTimeout`）；`sys` 共享时间源仅在有 `watchTime()` 订阅时懒创建单个对齐时间边界的单次 `QTimer`（`setSingleShot(true)`），每次触发后按当前时刻重新对齐下一周期，最后一个订阅退订即 `stop()`，未订阅时不创建；同步文件 API 必须设读写与条目上限；不得在 SDK 内启动后台线程或阻塞写入大文件。
+- 复用与边界：公共结果/路径/校验逻辑集中在 `DeskSdkUtils.h`，不得在模块间复制；SDK 只暴露 `docs/ARCHITECTURE.md` 3.3 登记的 `sys`/`file`/`net`/`db` 能力，新增模块或方法须先更新架构与 PRD 文档。
 
 ### 2.5 日志
 
@@ -93,14 +102,14 @@ import TeakDesk                   // C++ 注册类型与 Theme 单例
 
 - 在 QML 中写业务逻辑、文件/网络 I/O、状态机；复杂 JavaScript（函数 > 15 行，或含多分支业务判断）一律移到 C++。
 - 硬编码颜色、字号、间距、圆角——必须使用 `Theme.xxx` 令牌（窗口与桌面组件缩放热区共用 `Theme.resizeEdge` / `Theme.resizeCorner`）。
-- 轮询 `Timer`；任何 QML 动画（含隐式 `Layout` 尺寸动画）；对 `width/height/x/y` 做动画。
+- 轮询 `Timer`；白名单之外的 QML 动画（含隐式 `Layout` 尺寸动画）；对 `width`/`height`/`x`/`y` 做动画（仅 `EffectLayer.qml`、时钟数字翻页、`DesktopSurface.qml` 切页/回弹滑动与 `FolderWidget.qml` 条目悬停透明淡入淡出按 `docs/UI_DESIGN.md` 第 6 节例外执行）。QML `Timer` 尽量少用，仅允许事件驱动的单次延时并按 `docs/PERFORMANCE.md` 登记；需要持续更新时间等能力时使用 `deskSDK.sys` 共享时间源。
 - 用命令式赋值覆盖本应绑定驱动的属性（必要时用 `Binding` 或重算绑定）。
 - 复制粘贴另一窗口或组件的同类 QML 实现；公共部分应上移到共享基类/组件，通过属性或信号定制差异。
 
 ### 3.4 绑定与性能
 
 - 优先属性绑定表达派生状态；`Connections` 处理 C++ 信号到 UI 的转发。
-- 不使用动画或持续重绘；窗口隐藏时不进行任何渲染。
+- 默认不使用动画或持续重绘；窗口隐藏时不进行任何渲染（例外：`EffectLayer`、时钟数字翻页、桌面切页/回弹滑动与文件夹条目悬停淡入淡出各自的单次短时动画，静止时无持续重绘）。
 - 列表/重复委托仅用于小型选项列表（下拉/分段），不用于大数据集；新增数据列表前须先过 `docs/PERFORMANCE.md` 评审。
 - 每个 QML 文件只承担一件事；禁止使用 `MultiEffect`/`ShaderEffect`/`ShaderEffectSource`，禁止对窗口做实时模糊。
 

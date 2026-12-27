@@ -23,7 +23,7 @@ Rectangle {
     radius: Theme.radiusMd
     color: Theme.bgSurface
     border.width: 1
-    border.color: headerDrag.pressed ? Theme.accent : Theme.borderStrong
+    border.color: headerDrag.pressed ? Theme.borderSelected : Theme.borderStrong
     z: headerDrag.pressed ? 2 : 0
 
     onChildItemsChanged: syncChildren()
@@ -101,6 +101,14 @@ Rectangle {
             item.pluginName = Qt.binding(function() { return root.pluginName })
             item.titleBarVisible = Qt.binding(function() { return true })
         }
+    }
+
+    // 容器主体空白区消费左键，避免穿透到桌面空白区误触发切页；标题栏、子项与缩放手柄位于其上层
+    MouseArea {
+        id: bodyBlocker
+        z: 0
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
     }
 
     // 标题栏空白区域充当整体拖动条；坐标换算到桌面画布后由 C++ snapPosition 磁吸，松手才写盘

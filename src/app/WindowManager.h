@@ -19,7 +19,8 @@ class WindowManager : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(bool mainVisible READ mainVisible NOTIFY mainVisibleChanged)
-    // 文件夹设置对话框目标：row 为顶层行或容器行，childIndex >= 0 时为容器子项
+    // 文件夹设置对话框目标：row 为顶层行或容器行，childIndex >= 0 时为容器子项；
+    // 对话框关闭后重置为 -1，DesktopSurface 据此恢复空白区切页
     Q_PROPERTY(int folderSettingsRow READ folderSettingsRow NOTIFY folderSettingsTargetChanged)
     Q_PROPERTY(int folderSettingsChildIndex READ folderSettingsChildIndex NOTIFY
                    folderSettingsTargetChanged)
@@ -45,8 +46,11 @@ public:
     Q_INVOKABLE void pluginMarketClosed(QObject *window);
     Q_INVOKABLE void openFolderSettings(int row, int childIndex);
     Q_INVOKABLE void folderSettingsClosed(QObject *window);
+    Q_INVOKABLE void openClockSettings();
+    Q_INVOKABLE void clockSettingsClosed(QObject *window);
     Q_INVOKABLE QString chooseFolder(const QString &startPath);
     Q_INVOKABLE void chooseBackgroundImage();
+    Q_INVOKABLE void chooseDataDirectory();
     // 系统移动/缩放循环开始与结束（Windows 上 startSystemMove/Resize 阻塞，需及时暂停特效）
     Q_INVOKABLE void beginWindowMove(QObject *window);
     Q_INVOKABLE void endWindowMove(QObject *window);
@@ -74,6 +78,7 @@ private:
     QPointer<QWindow> m_settingsWindow;
     QPointer<QWindow> m_pluginMarketWindow;
     QPointer<QWindow> m_folderSettingsWindow;
+    QPointer<QWindow> m_clockSettingsWindow;
     int m_folderSettingsRow = -1;
     int m_folderSettingsChildIndex = -1;
     QTimer m_materialSettleTimer;

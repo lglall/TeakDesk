@@ -55,6 +55,40 @@ ColumnLayout {
                     onToggled: function(value) { AppSettings.autoStart = value }
                 }
             }
+
+            SettingRow {
+                Layout.fillWidth: true
+                Layout.minimumHeight: 44
+                title: qsTr("Data directory")
+                description: qsTr("Stores files dragged out of folders in its desktop subfolder.")
+
+                RowLayout {
+                    spacing: Theme.space2
+
+                    // 路径可能较长，固定最大宽度并中部省略，避免撑开设置窗口布局
+                    Text {
+                        Layout.maximumWidth: Theme.space6 * 3
+                        Layout.alignment: Qt.AlignVCenter
+                        text: AppSettings.dataDirectory
+                        elide: Text.ElideMiddle
+                        color: Theme.textSecondary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontCaption
+                    }
+
+                    TextButton {
+                        text: qsTr("Choose…")
+                        primary: true
+                        onClicked: WindowManager.chooseDataDirectory()
+                    }
+
+                    TextButton {
+                        text: qsTr("Reset")
+                        visible: AppSettings.dataDirectory !== AppSettings.defaultDataDirectory
+                        onClicked: AppSettings.dataDirectory = AppSettings.defaultDataDirectory
+                    }
+                }
+            }
         }
     }
 

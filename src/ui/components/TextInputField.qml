@@ -8,6 +8,8 @@ Rectangle {
     property string placeholder: ""
 
     signal accepted()
+    // 仅用户编辑时发出（程序设置 text 不触发），供草稿名称输入、搜索过滤与文件夹过滤输入等场景使用
+    signal textEdited(string text)
 
     implicitWidth: 180
     implicitHeight: Theme.space6
@@ -47,5 +49,6 @@ Rectangle {
         activeFocusOnTab: true
         clip: true
         onAccepted: root.accepted()
+        onTextEdited: root.textEdited(input.text)
     }
 }

@@ -51,12 +51,15 @@ Rectangle {
     width: itemWidth
     height: itemHeight
     radius: Theme.radiusMd
-    // 有背景卡片用 bgSurfaceActive + borderSubtle；无背景插件（文件/文件夹）紧凑态无静止边框，
-    // 文件夹列表态（显示标题栏）使用与容器一致的 borderStrong 外边框；交互中统一显示 accent 描边
+    // 有背景卡片用 bgSurfaceActive + borderSubtle；文件插件保持透明无底色，文件夹插件使用半透明底色 bgFolderSurface；
+    // 文件夹列表态（显示标题栏）使用与容器一致的 borderStrong 外边框；交互中统一显示 borderSelected 中性描边
+    readonly property bool folderSurface: root.pluginId === "folder"
     readonly property bool framed: root.backgroundVisible || root.titleBarVisible
-    color: root.backgroundVisible ? Theme.bgSurfaceActive : "transparent"
+    color: root.backgroundVisible ? Theme.bgSurfaceActive
+         : root.folderSurface ? Theme.bgFolderSurface
+         : "transparent"
     border.width: (root.framed || root.active) ? 1 : 0
-    border.color: root.active ? Theme.accent
+    border.color: root.active ? Theme.borderSelected
                  : root.backgroundVisible ? Theme.borderSubtle
                  : Theme.borderStrong
     z: active ? 2 : 0
@@ -79,8 +82,12 @@ Rectangle {
             DesktopLayout.setCollapsed(root.itemIndex, !root.collapsed)
     }
 
-    // 标题栏菜单“设置”：仅文件夹打开文件夹设置对话框（顶层与容器子项均支持），其它插件占位
+    // 标题栏菜单“设置”：文件夹打开文件夹设置对话框，时钟打开时钟设置对话框，其它插件占位
     function openPluginSettings() {
+        if (root.pluginId === "clock") {
+            WindowManager.openClockSettings()
+            return
+        }
         if (root.pluginId !== "folder")
             return
         if (root.isChild)
@@ -102,8 +109,73 @@ Rectangle {
             root.surface.releaseItem(root.raisedItem)
     }
 
+    // 文件夹列表文件条目拖出：FolderWidget 只发出本地坐标信号，宿主负责映射画布坐标、
+    // 维护静态拖拽预览，并在松手时调用 C++ 移动文件与创建桌面插件
+    function beginFolderEntryDrag(name, iconSource, localX, localY) {
+        if (!root.surface || !widgetLoader.item)
+            return
+        const point = widgetLoader.item.mapToItem(root.surface, localX, localY)
+        root.surface.showEntryGhost(iconSource, name, point.x, point.y)
+    }
+
+    function updateFolderEntryDrag(localX, localY) {
+        if (!root.surface || !widgetLoader.item)
+            return
+        const point = widgetLoader.item.mapToItem(root.surface, localX, localY)
+        root.surface.moveEntryGhost(point.x, point.y)
+    }
+
+    function endFolderEntryDrag(path, localX, localY, canceled) {
+        if (!root.surface)
+            return
+        const point = widgetLoader.item
+                      ? widgetLoader.item.mapToItem(root.surface, localX, localY)
+                      : Qt.point(0, 0)
+        root.surface.hideEntryGhost()
+        if (canceled)
+            return
+        const row = root.isChild ? root.containerRow : root.itemIndex
+        const childIndex = root.isChild ? root.childIndex : -1
+        DesktopLayout.dropFolderEntryToDesktop(row, childIndex, path, point.x, point.y,
+                                               root.surface.width, root.surface.height)
+    }
+
+    // 文件夹列表条目悬停：FolderWidget 只发本地指针坐标信号，宿主映射到画布并交给 DesktopSurface 延迟提示
+    function beginFolderEntryHover(name, modifiedMs, sizeBytes, isDir, localX, localY) {
+        if (!root.surface || !widgetLoader.item)
+            return
+        const point = widgetLoader.item.mapToItem(root.surface, localX, localY)
+        root.surface.showEntryHover(name, modifiedMs, sizeBytes, isDir, point.x, point.y)
+    }
+
+    // 条目内指针移动：同步更新悬停提示位置（不重置停留计时）
+    function updateFolderEntryHover(localX, localY) {
+        if (!root.surface || !widgetLoader.item)
+            return
+        const point = widgetLoader.item.mapToItem(root.surface, localX, localY)
+        root.surface.moveEntryHover(point.x, point.y)
+    }
+
+    function endFolderEntryHover() {
+        if (root.surface)
+            root.surface.hideEntryHover()
+    }
+
+    // 文件夹列表条目双击：由 C++ 重新校验目标与条目后决定是否调起系统默认程序
+    function openFolderEntry(path) {
+        const row = root.isChild ? root.containerRow : root.itemIndex
+        const childIndex = root.isChild ? root.childIndex : -1
+        DesktopLayout.openFolderEntry(row, childIndex, path)
+    }
+
     onActiveChanged: updateRaised()
-    Component.onDestruction: releaseRaised()
+    Component.onDestruction: {
+        releaseRaised()
+        if (root.surface) {
+            root.surface.hideEntryGhost()
+            root.surface.hideEntryHover()
+        }
+    }
 
     function beginResize(handle, point) {
         // 仅显示标题栏且已折叠时禁止缩放；不显示标题栏的插件（文件/紧凑文件夹）可直接缩放
@@ -148,6 +220,12 @@ Rectangle {
             DesktopLayout.commitItemPosition(root.itemIndex)
     }
 
+    // 插件内容区实际可见性：覆盖窗口隐藏/最小化、顶层折叠与容器折叠；供时钟等持续更新插件判断是否订阅时间源
+    readonly property bool hostContentVisible: root.visible && widgetLoader.visible
+        && Window.window !== null && Window.window.visible
+        && Window.window.visibility !== Window.Minimized
+        && Window.window.visibility !== Window.Hidden
+
     // 插件本体：由插件动态库提供，宿主只注入尺寸、名称、标题栏可见性与系统图标绑定；
     // 置于拖动层之上，使插件内部交互热区（如文件夹滚动条）可接收指针，空白处仍穿透到拖动层
     Loader {
@@ -169,14 +247,71 @@ Rectangle {
             // 仅声明 entries 的插件（文件夹列表）注入过滤后的真实文件条目
             if (item.entries !== undefined)
                 item.entries = Qt.binding(function() { return root.folderEntries })
+            // 持续更新类插件（时钟）通过 hostVisible 感知内容区是否实际可见，以决定订阅/退订共享时间源
+            if (item.hostVisible !== undefined)
+                item.hostVisible = Qt.binding(function() { return root.hostContentVisible })
+            // 时钟插件全局样式与所选时区，由宿主注入以保持插件不直接访问宿主单例
+            if (item.clockStyle !== undefined)
+                item.clockStyle = Qt.binding(function() { return AppSettings.clockStyle })
+            if (item.clockTimeZones !== undefined)
+                item.clockTimeZones = Qt.binding(function() { return AppSettings.clockTimeZones })
+            if (item.clockTimeZoneNames !== undefined)
+                item.clockTimeZoneNames = Qt.binding(function() { return AppSettings.clockTimeZoneNames })
+            // 内置文件夹条目拖出信号：仅 FolderWidget 声明，其它插件无该信号时跳过
+            if (item.entryDragStarted !== undefined) {
+                item.entryDragStarted.connect(function(path, name, iconSource, localX, localY) {
+                    root.beginFolderEntryDrag(name, iconSource, localX, localY)
+                })
+                item.entryDragMoved.connect(function(localX, localY) {
+                    root.updateFolderEntryDrag(localX, localY)
+                })
+                item.entryDragEnded.connect(function(path, localX, localY, canceled) {
+                    root.endFolderEntryDrag(path, localX, localY, canceled)
+                })
+            }
+            // 内置文件夹条目双击打开信号：仅 FolderWidget 声明，其它插件无该信号时跳过
+            if (item.entryOpenRequested !== undefined) {
+                item.entryOpenRequested.connect(function(path) {
+                    root.openFolderEntry(path)
+                })
+            }
+            // 内置文件夹条目悬停提示信号：仅 FolderWidget 声明
+            if (item.entryHoverStarted !== undefined) {
+                item.entryHoverStarted.connect(function(name, modifiedMs, sizeBytes, isDir,
+                                                        localX, localY) {
+                    root.beginFolderEntryHover(name, modifiedMs, sizeBytes, isDir, localX, localY)
+                })
+                if (item.entryHoverMoved !== undefined) {
+                    item.entryHoverMoved.connect(function(localX, localY) {
+                        root.updateFolderEntryHover(localX, localY)
+                    })
+                }
+                item.entryHoverEnded.connect(function() {
+                    root.endFolderEntryHover()
+                })
+            }
         }
     }
 
-    // 通用拖动热区：子项拖动时暂用父容器坐标实时预览，顶层拖动每帧向 C++ 请求磁吸位置
+    // 有标题栏插件仅标题栏可拖动，主体空白区消费左键避免穿透到桌面空白区触发切页；
+    // 无标题栏插件由 dragArea 覆盖整卡，无需拦截层
+    MouseArea {
+        id: bodyBlocker
+        z: 0
+        anchors.fill: parent
+        enabled: root.titleBarVisible
+        acceptedButtons: Qt.LeftButton
+    }
+
+    // 通用拖动热区：有标题栏的插件仅标题栏空白区可拖动，无标题栏的文件/紧凑文件夹保持整卡拖动；
+    // 子项拖动时暂用父容器坐标实时预览，顶层拖动每帧向 C++ 请求磁吸位置
     // 不设置手形光标：插件可点击但不一定用于拖拽，悬停保持系统默认箭头
     MouseArea {
         id: dragArea
-        anchors.fill: parent
+        x: 0
+        y: 0
+        width: parent.width
+        height: root.titleBarVisible ? Theme.pluginHeader : parent.height
 
         property real pressOffsetX: 0
         property real pressOffsetY: 0

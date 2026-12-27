@@ -19,6 +19,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     Quick
     Widgets
     Network
+    Sql
     LinguistTools
     Test
 )
@@ -78,6 +79,8 @@ qt_add_qml_module(TeakDesk
         src/core/AppSettings.h
         src/core/AppSettings.cpp
         src/core/AutoStart.h
+        src/core/TimeZoneCatalog.h
+        src/core/TimeZoneCatalog.cpp
         src/core/AutoStartManager.h
         src/core/AutoStartManager.cpp
         src/core/DesktopLayout.h
@@ -98,9 +101,21 @@ qt_add_qml_module(TeakDesk
         src/core/MaterialBackend.cpp
         src/core/LanguageManager.h
         src/core/LanguageManager.cpp
+        src/sdk/DeskSDK.h
+        src/sdk/DeskSDK.cpp
+        src/sdk/DeskSdkSys.h
+        src/sdk/DeskSdkSys.cpp
+        src/sdk/DeskSdkFile.h
+        src/sdk/DeskSdkFile.cpp
+        src/sdk/DeskSdkNet.h
+        src/sdk/DeskSdkNet.cpp
+        src/sdk/DeskSdkDb.h
+        src/sdk/DeskSdkDb.cpp
+        src/sdk/DeskSdkUtils.h
         ${TEAKDESK_PLATFORM_SOURCES}
     QML_FILES
         src/ui/MainWindow.qml
+        src/ui/ClockSettingsWindow.qml
         src/ui/FolderSettingsWindow.qml
         src/ui/PluginMarketWindow.qml
         src/ui/SettingsWindow.qml
@@ -113,6 +128,10 @@ qt_add_qml_module(TeakDesk
         src/ui/components/DesktopItem.qml
         src/ui/components/DesktopResizeHandle.qml
         src/ui/components/DesktopSurface.qml
+        src/ui/components/DialogActionBar.qml
+        src/ui/components/DialogCard.qml
+        src/ui/components/DialogListBox.qml
+        src/ui/components/DialogWindow.qml
         src/ui/components/Dropdown.qml
         src/ui/components/EffectLayer.qml
         src/ui/components/FileWidget.qml
@@ -155,6 +174,7 @@ target_include_directories(TeakDesk PRIVATE
     src
     src/app
     src/core
+    src/sdk
 )
 
 target_link_libraries(TeakDesk PRIVATE
@@ -164,6 +184,7 @@ target_link_libraries(TeakDesk PRIVATE
     Qt6::Quick
     Qt6::Widgets
     Qt6::Network
+    Qt6::Sql
 )
 
 if(WIN32)

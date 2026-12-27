@@ -20,7 +20,7 @@ namespace {
     QT_TRANSLATE_NOOP("WeatherPlugin", "Weather"),
     QT_TRANSLATE_NOOP("WeatherPlugin", "Placeholder for a weather widget."),
     QT_TRANSLATE_NOOP("ClockPlugin", "Clock"),
-    QT_TRANSLATE_NOOP("ClockPlugin", "Placeholder for a clock widget."),
+    QT_TRANSLATE_NOOP("ClockPlugin", "Shows the time and date for selected time zones."),
     QT_TRANSLATE_NOOP("FilePlugin", "File"),
     QT_TRANSLATE_NOOP("FilePlugin", "Placeholder for a file shortcut."),
     QT_TRANSLATE_NOOP("FolderPlugin", "Folder"),

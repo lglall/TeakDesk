@@ -67,6 +67,7 @@ WindowManager::WindowManager(QQmlEngine *engine, AppSettings *settings, ThemeMan
 
 WindowManager::~WindowManager()
 {
+    delete m_clockSettingsWindow;
     delete m_folderSettingsWindow;
     delete m_pluginMarketWindow;
     delete m_settingsWindow;
@@ -142,7 +143,25 @@ void WindowManager::openFolderSettings(int row, int childIndex)
 
 void WindowManager::folderSettingsClosed(QObject *window)
 {
+    const bool isTarget = window && m_folderSettingsWindow == window;
     closeAuxiliaryWindow(window, m_folderSettingsWindow);
+    // 关闭后重置目标行/子项并通知 QML，恢复主窗口空白区切页（对话框打开期间切页被禁用）
+    if (isTarget && (m_folderSettingsRow != -1 || m_folderSettingsChildIndex != -1)) {
+        m_folderSettingsRow = -1;
+        m_folderSettingsChildIndex = -1;
+        emit folderSettingsTargetChanged();
+    }
+}
+
+void WindowManager::openClockSettings()
+{
+    // 单实例时钟设置对话框；关闭即销毁以节省内存
+    showAuxiliaryWindow(m_clockSettingsWindow, QStringLiteral("ClockSettingsWindow"));
+}
+
+void WindowManager::clockSettingsClosed(QObject *window)
+{
+    closeAuxiliaryWindow(window, m_clockSettingsWindow);
 }
 
 QString WindowManager::chooseFolder(const QString &startPath)
@@ -181,11 +200,20 @@ void WindowManager::chooseBackgroundImage()
         m_settings->setBackgroundImage(path);
 }
 
+void WindowManager::chooseDataDirectory()
+{
+    // 复用原生目录选择器与现有校验流程；取消或选择空值不改变当前数据目录
+    const QString chosen = chooseFolder(m_settings->dataDirectory());
+    if (!chosen.isEmpty())
+        m_settings->setDataDirectory(chosen);
+}
+
 void WindowManager::beginWindowMove(QObject *windowObject)
 {
     QWindow *window = qobject_cast<QWindow *>(windowObject);
     if (!window || (window != m_mainWindow && window != m_settingsWindow
-                    && window != m_pluginMarketWindow && window != m_folderSettingsWindow))
+                    && window != m_pluginMarketWindow && window != m_folderSettingsWindow
+                    && window != m_clockSettingsWindow))
         return;
 
     // 系统移动/缩放循环为模态；若上一窗口尚在收尾，直接完成其状态清理
@@ -233,6 +261,8 @@ void WindowManager::applyNativeToWindows(MaterialBackend::EffectiveMaterial mate
         m_materialBackend->applyToWindow(m_pluginMarketWindow, theme, material);
     if (m_folderSettingsWindow)
         m_materialBackend->applyToWindow(m_folderSettingsWindow, theme, material);
+    if (m_clockSettingsWindow)
+        m_materialBackend->applyToWindow(m_clockSettingsWindow, theme, material);
 }
 
 void WindowManager::applyMaterial()

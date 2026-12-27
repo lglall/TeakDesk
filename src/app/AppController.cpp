@@ -10,18 +10,24 @@
 #include "core/LanguageManager.h"
 #include "core/MaterialBackend.h"
 #include "core/ThemeManager.h"
+#include "sdk/DeskSDK.h"
 
 #include <QCoreApplication>
+#include <QDesktopServices>
+#include <QQmlContext>
 #include <QQmlEngine>
+#include <QUrl>
 
 namespace {
 
-// WindowManager 构造时就会创建主窗口并加载 QML，图像 provider 必须在窗口加载前注册
-QQmlEngine *engineWithImageProviders(QQmlEngine *engine)
+// WindowManager 构造时就会创建主窗口并加载 QML，图像 provider 与 deskSDK 根上下文必须在窗口加载前准备好
+QQmlEngine *prepareEngine(QQmlEngine *engine, DeskSDK *sdk)
 {
     if (engine) {
         // 文件/文件夹插件系统图标：image://fileicon/...；引擎接管 provider 生命周期
         engine->addImageProvider(QStringLiteral("fileicon"), new FileIconProvider);
+        // 插件统一通过根上下文对象 deskSDK 访问宿主 C++ 能力，禁止直接访问宿主单例
+        engine->rootContext()->setContextProperty(QStringLiteral("deskSDK"), sdk);
     }
     return engine;
 }
@@ -39,7 +45,8 @@ AppController::AppController(QQmlEngine *engine, SingleInstanceGuard *guard, QOb
     , m_materialBackend(MaterialBackend::instantiate(this))
     , m_languageManager(new LanguageManager(m_settings, engine, this))
     , m_tray(new TrayController(this))
-    , m_windowManager(new WindowManager(engineWithImageProviders(engine), m_settings, m_themeManager,
+    , m_deskSdk(new DeskSDK(this, m_settings))
+    , m_windowManager(new WindowManager(prepareEngine(engine, m_deskSdk), m_settings, m_themeManager,
                                         m_materialBackend, this))
 {
     // 托盘菜单 → 窗口管理器的动作转发
@@ -52,6 +59,17 @@ AppController::AppController(QQmlEngine *engine, SingleInstanceGuard *guard, QOb
     // 桌面布局中的插件名称/市场文案依赖语言，切换语言时同步刷新模型与可用插件列表
     connect(m_languageManager, &LanguageManager::languageChanged, m_desktopLayout,
             &DesktopLayout::retranslate);
+    // 数据目录设置同时驱动桌面布局（拖出文件保存到 <dataDirectory>/desktop）与 deskSDK.sys.dataDir
+    m_desktopLayout->setDataDirectory(m_settings->dataDirectory());
+    connect(m_settings, &AppSettings::dataDirectoryChanged, m_desktopLayout, [this]() {
+        m_desktopLayout->setDataDirectory(m_settings->dataDirectory());
+    });
+    // 文件夹列表条目双击：C++ 校验通过后由宿主以系统默认程序打开（文件→默认应用、子文件夹→文件管理器）
+    connect(m_desktopLayout, &DesktopLayout::folderEntryOpenRequested, this,
+            [](const QString &path) {
+                if (!path.isEmpty())
+                    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+            });
     connect(m_windowManager, &WindowManager::mainVisibleChanged, this, [this]() {
         m_tray->setMainVisible(m_windowManager->mainVisible());
     });
@@ -59,6 +77,14 @@ AppController::AppController(QQmlEngine *engine, SingleInstanceGuard *guard, QOb
     connect(guard, &SingleInstanceGuard::activated, m_windowManager, &WindowManager::showMain);
 
     m_tray->setMainVisible(m_windowManager->mainVisible());
+}
+
+AppController::~AppController()
+{
+    // 退出时必须先销毁窗口管理器及其 QML 窗口，再让 QObject 基类按创建顺序销毁 DeskSDK；
+    // 否则根上下文 deskSDK 先变空，插件绑定与 Component.onDestruction 会在退出阶段访问空对象报错
+    delete m_windowManager;
+    m_windowManager = nullptr;
 }
 
 void AppController::start()

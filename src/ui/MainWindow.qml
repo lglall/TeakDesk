@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 
 BaseWindow {
     id: window
@@ -10,53 +9,19 @@ BaseWindow {
     minimumHeight: 480
     title: "TeakDesk"
     iconSource: "qrc:/assets/icons/app_32.png"
-    showMinimizeButton: true
+    // 主窗口无应用标题栏与品牌区：整窗作为插件容器面板，隐藏/退出由托盘与系统窗口事件负责
+    showTitleBar: false
     backgroundImage: AppSettings.backgroundImageUrl
 
-    onMinimizeRequested: WindowManager.minimizeMain()
-    onTitleBarCloseRequested: WindowManager.hideMain()
     onWindowClosing: function(close) {
         close.accepted = false
         WindowManager.hideMain()
     }
 
-    // 内容区：品牌区 + 桌面布局区
-    ColumnLayout {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.leftMargin: Theme.space5
-        anchors.rightMargin: Theme.space5
-        anchors.topMargin: window.titleBarHeight + Theme.space4
-        anchors.bottomMargin: Theme.space5
-        spacing: Theme.space4
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Theme.space1
-
-            Text {
-                text: "TeakDesk"
-                color: Theme.textPrimary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontHeading
-                font.weight: Theme.fontWeightSemiBold
-            }
-
-            Text {
-                text: qsTr("Your productivity workspace.")
-                color: Theme.textSecondary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontBody
-            }
-        }
-
-        DesktopSurface {
-            id: surface
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-        }
+    // 透明桌面布局面板四边铺满整个窗口，背景图片/材质/颜色与可选特效透过空白区域可见
+    DesktopSurface {
+        id: surface
+        anchors.fill: parent
     }
 
     // 接收资源管理器等外部来源的文件拖放：此处只转发 URL 与落点，类型判定与定位避让由 C++ 处理

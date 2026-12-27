@@ -98,8 +98,103 @@
     </message>
     <message>
         <location filename="../src/core/PluginRegistry.cpp" line="23"/>
-        <source>Placeholder for a clock widget.</source>
-        <translation>时钟小组件占位。</translation>
+        <source>Shows the time and date for selected time zones.</source>
+        <translation>显示所选时区的时间与日期。</translation>
+    </message>
+</context>
+<context>
+    <name>ClockSettingsWindow</name>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="9"/>
+        <source>Clock Settings</source>
+        <translation>时钟设置</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="119"/>
+        <source>Clock style</source>
+        <translation>时钟样式</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="123"/>
+        <source>Digital</source>
+        <translation>数字</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="124"/>
+        <source>Analog</source>
+        <translation>表盘</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="138"/>
+        <source>Time zones</source>
+        <translation>时区</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="147"/>
+        <source>Select time zones to show on the clock. At least one time zone is kept.</source>
+        <translation>选择时钟上显示的时区。至少保留一个时区。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="157"/>
+        <source>Search time zones</source>
+        <translation>搜索时区</translation>
+    </message>
+    <message>
+        <source>Search time zones or cities</source>
+        <translation type="vanished">搜索时区或城市</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="194"/>
+        <source>%1 (Local)</source>
+        <translation>%1（本地）</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="209"/>
+        <source>Custom name (optional)</source>
+        <translation>自定义名称（可选）</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="222"/>
+        <source>No matching time zones</source>
+        <translation>未找到匹配的时区</translation>
+    </message>
+</context>
+<context>
+    <name>ClockWidget</name>
+    <message>
+        <location filename="../plugin-templates/clock/ClockWidget.qml" line="53"/>
+        <source>Sunday</source>
+        <translation>星期日</translation>
+    </message>
+    <message>
+        <location filename="../plugin-templates/clock/ClockWidget.qml" line="54"/>
+        <source>Monday</source>
+        <translation>星期一</translation>
+    </message>
+    <message>
+        <location filename="../plugin-templates/clock/ClockWidget.qml" line="55"/>
+        <source>Tuesday</source>
+        <translation>星期二</translation>
+    </message>
+    <message>
+        <location filename="../plugin-templates/clock/ClockWidget.qml" line="56"/>
+        <source>Wednesday</source>
+        <translation>星期三</translation>
+    </message>
+    <message>
+        <location filename="../plugin-templates/clock/ClockWidget.qml" line="57"/>
+        <source>Thursday</source>
+        <translation>星期四</translation>
+    </message>
+    <message>
+        <location filename="../plugin-templates/clock/ClockWidget.qml" line="58"/>
+        <source>Friday</source>
+        <translation>星期五</translation>
+    </message>
+    <message>
+        <location filename="../plugin-templates/clock/ClockWidget.qml" line="59"/>
+        <source>Saturday</source>
+        <translation>星期六</translation>
     </message>
 </context>
 <context>
@@ -116,26 +211,286 @@
     </message>
 </context>
 <context>
+    <name>DeskSDK</name>
+    <message>
+        <location filename="../src/sdk/DeskSdkUtils.h" line="100"/>
+        <source>Path must not be empty.</source>
+        <translation>路径不能为空。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkUtils.h" line="108"/>
+        <source>Invalid file URL.</source>
+        <translation>无效的文件 URL。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkUtils.h" line="117"/>
+        <source>Only local paths and file:// URLs are supported.</source>
+        <translation>仅支持本地路径与 file:// URL。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkUtils.h" line="124"/>
+        <source>Path must be absolute.</source>
+        <translation>路径必须为绝对路径。</translation>
+    </message>
+</context>
+<context>
+    <name>DeskSdkDb</name>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="65"/>
+        <source>Database connection name is required.</source>
+        <translation>数据库连接名不能为空。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="70"/>
+        <source>Database connection name is too long (maximum 64 characters).</source>
+        <translation>数据库连接名过长（最多 64 个字符）。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="80"/>
+        <source>Invalid database connection name: %1 (only letters, digits, &apos;_&apos; and &apos;-&apos; are allowed).</source>
+        <translation>无效的数据库连接名：%1（仅允许字母、数字、&apos;_&apos; 与 &apos;-&apos;）。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="111"/>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="225"/>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="281"/>
+        <source>Database connection is not open: %1</source>
+        <translation>数据库连接未打开：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="140"/>
+        <source>Database path is a directory: %1</source>
+        <translation>数据库路径是目录：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="147"/>
+        <source>Failed to create database directory: %1</source>
+        <translation>创建数据库目录失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="154"/>
+        <source>SQLite database driver (QSQLITE) is not available.</source>
+        <translation>SQLite 数据库驱动（QSQLITE）不可用。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="174"/>
+        <source>Failed to open database: %1</source>
+        <translation>打开数据库失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="221"/>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="277"/>
+        <source>SQL statement is empty.</source>
+        <translation>SQL 语句为空。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="233"/>
+        <source>Failed to prepare SQL query: %1</source>
+        <translation>准备 SQL 查询失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="239"/>
+        <source>Failed to execute SQL query: %1</source>
+        <translation>执行 SQL 查询失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="286"/>
+        <source>Failed to prepare SQL statement: %1</source>
+        <translation>准备 SQL 语句失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkDb.cpp" line="292"/>
+        <source>Failed to execute SQL statement: %1</source>
+        <translation>执行 SQL 语句失败：%1</translation>
+    </message>
+</context>
+<context>
+    <name>DeskSdkFile</name>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="69"/>
+        <source>File does not exist: %1</source>
+        <translation>文件不存在：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="71"/>
+        <source>Path is not a regular file: %1</source>
+        <translation>路径不是常规文件：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="76"/>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="89"/>
+        <source>File is too large (%1 bytes, limit %2 bytes).</source>
+        <translation>文件过大（%1 字节，上限 %2 字节）。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="82"/>
+        <source>Failed to open file for reading: %1</source>
+        <translation>打开文件读取失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="113"/>
+        <source>Path is a directory: %1</source>
+        <translation>路径是目录：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="118"/>
+        <source>Text is too large to write (%1 bytes, limit %2 bytes).</source>
+        <translation>文本过大，无法写入（%1 字节，上限 %2 字节）。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="128"/>
+        <source>Parent directory does not exist: %1</source>
+        <translation>父目录不存在：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="132"/>
+        <source>Failed to create parent directory: %1</source>
+        <translation>创建父目录失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="139"/>
+        <source>Failed to open file for writing: %1</source>
+        <translation>打开文件写入失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="146"/>
+        <source>Failed to write file: %1</source>
+        <translation>写入文件失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="150"/>
+        <source>Failed to commit file: %1</source>
+        <translation>提交文件写入失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="173"/>
+        <source>Directory does not exist: %1</source>
+        <translation>目录不存在：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="175"/>
+        <source>Path is not a directory: %1</source>
+        <translation>路径不是目录：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="216"/>
+        <source>Path exists and is not a directory: %1</source>
+        <translation>路径已存在且不是目录：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="224"/>
+        <source>Failed to create directory: %1</source>
+        <translation>创建目录失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="246"/>
+        <source>Refusing to remove a filesystem root directory.</source>
+        <translation>拒绝删除文件系统根目录。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="252"/>
+        <source>Path does not exist: %1</source>
+        <translation>路径不存在：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="258"/>
+        <source>Failed to remove directory: %1</source>
+        <translation>删除目录失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="261"/>
+        <source>Failed to remove directory (it may not be empty): %1</source>
+        <translation>删除目录失败（目录可能非空）：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkFile.cpp" line="264"/>
+        <source>Failed to remove file: %1</source>
+        <translation>删除文件失败：%1</translation>
+    </message>
+</context>
+<context>
+    <name>DeskSdkNet</name>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="92"/>
+        <source>Invalid request URL.</source>
+        <translation>无效的请求 URL。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="97"/>
+        <source>Only http and https URLs are supported.</source>
+        <translation>仅支持 http 与 https URL。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="109"/>
+        <source>Unsupported HTTP method: %1</source>
+        <translation>不支持的 HTTP 方法：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="116"/>
+        <source>A request body is not allowed for %1 requests.</source>
+        <translation>%1 请求不允许携带请求体。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="128"/>
+        <source>Invalid request header: %1</source>
+        <translation>无效的请求头：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="163"/>
+        <source>Failed to start network request.</source>
+        <translation>启动网络请求失败。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="221"/>
+        <source>Network request failed.</source>
+        <translation>网络请求失败。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="254"/>
+        <source>Response body exceeds the %1 byte limit.</source>
+        <translation>响应体超过 %1 字节上限。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="256"/>
+        <source>Request cancelled.</source>
+        <translation>请求已取消。</translation>
+    </message>
+    <message>
+        <location filename="../src/sdk/DeskSdkNet.cpp" line="260"/>
+        <source>HTTP request failed with status %1.</source>
+        <translation>HTTP 请求失败，状态码 %1。</translation>
+    </message>
+</context>
+<context>
+    <name>DeskSdkSys</name>
+    <message>
+        <location filename="../src/sdk/DeskSdkSys.cpp" line="173"/>
+        <location filename="../src/sdk/DeskSdkSys.cpp" line="180"/>
+        <source>Unknown time zone.</source>
+        <translation>未知时区。</translation>
+    </message>
+</context>
+<context>
     <name>DesktopLayout</name>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1394"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1855"/>
         <source>Please choose a folder.</source>
         <translation>请选择文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1409"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1870"/>
         <source>The selected folder does not exist.</source>
         <translation>所选文件夹不存在。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1413"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1874"/>
         <source>The selected path is not a folder.</source>
         <translation>所选路径不是文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1438"/>
-        <location filename="../src/core/DesktopLayout.cpp" line="1445"/>
-        <location filename="../src/core/DesktopLayout.cpp" line="1449"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1899"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1906"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1910"/>
         <source>The folder settings target is unavailable.</source>
         <translation>文件夹设置目标不可用。</translation>
     </message>
@@ -143,9 +498,32 @@
 <context>
     <name>DesktopSurface</name>
     <message>
-        <location filename="../src/ui/components/DesktopSurface.qml" line="24"/>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="311"/>
         <source>Open Plugin Market from the tray to add icons and widgets.</source>
         <translation>从托盘打开插件市场，添加图标或小组件。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="476"/>
+        <source>Modified: %1</source>
+        <translation>修改时间：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="486"/>
+        <source>Size: %1</source>
+        <translation>大小：%1</translation>
+    </message>
+</context>
+<context>
+    <name>DialogActionBar</name>
+    <message>
+        <location filename="../src/ui/components/DialogActionBar.qml" line="16"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/DialogActionBar.qml" line="21"/>
+        <source>OK</source>
+        <translation>确定</translation>
     </message>
 </context>
 <context>
@@ -177,65 +555,63 @@
 <context>
     <name>FolderSettingsWindow</name>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="13"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="8"/>
         <source>Folder Settings</source>
         <translation>文件夹设置</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="351"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="303"/>
         <source>Filter types</source>
         <translation>过滤类型</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="156"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="141"/>
         <source>Choose which folders and files to show when the folder expands.</source>
         <translation>选择文件夹展开时要显示的文件夹和文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="184"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="155"/>
         <source>File directories</source>
         <translation>文件目录</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="309"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="270"/>
         <source>No folders added yet.</source>
         <translation>尚未添加文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="343"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="295"/>
         <source>Add</source>
         <translation>添加</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="359"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="311"/>
         <source>e.g. png, jpg, txt (comma separated, empty for all)</source>
         <translation>例如 png, jpg, txt（逗号分隔，留空显示全部）</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="367"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="319"/>
         <source>Include files in subfolders</source>
         <translation>包含子文件夹中的文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="377"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="328"/>
         <source>Leave empty or use * to show all types; folders are always shown.</source>
         <translation>留空或使用 * 表示显示所有类型；文件夹始终显示。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="403"/>
         <source>Cancel</source>
-        <translation>取消</translation>
+        <translation type="vanished">取消</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="408"/>
         <source>Save</source>
-        <translation>保存</translation>
+        <translation type="vanished">保存</translation>
     </message>
 </context>
 <context>
     <name>FolderWidget</name>
     <message>
-        <location filename="../src/ui/components/FolderWidget.qml" line="131"/>
+        <location filename="../src/ui/components/FolderWidget.qml" line="399"/>
         <source>No matching items</source>
         <translation>没有匹配的项目</translation>
     </message>
@@ -263,7 +639,27 @@
         <translation>开机启动</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="66"/>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="62"/>
+        <source>Data directory</source>
+        <translation>数据目录</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="63"/>
+        <source>Stores files dragged out of folders in its desktop subfolder.</source>
+        <translation>保存从文件夹拖出的文件到其 desktop 子文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="80"/>
+        <source>Choose…</source>
+        <translation>选择…</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="86"/>
+        <source>Reset</source>
+        <translation>重置</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/components/GeneralSettingsPage.qml" line="100"/>
         <source>More options are on the way.</source>
         <translation>更多选项持续完善中。</translation>
     </message>
@@ -271,9 +667,8 @@
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/ui/MainWindow.qml" line="48"/>
         <source>Your productivity workspace.</source>
-        <translation>你的效率工作台。</translation>
+        <translation type="vanished">你的效率工作台。</translation>
     </message>
 </context>
 <context>
@@ -369,17 +764,17 @@
 <context>
     <name>WindowManager</name>
     <message>
-        <location filename="../src/app/WindowManager.cpp" line="165"/>
+        <location filename="../src/app/WindowManager.cpp" line="184"/>
         <source>Choose folder</source>
         <translation>选择文件夹</translation>
     </message>
     <message>
-        <location filename="../src/app/WindowManager.cpp" line="178"/>
+        <location filename="../src/app/WindowManager.cpp" line="197"/>
         <source>Choose background image</source>
         <translation>选择背景图片</translation>
     </message>
     <message>
-        <location filename="../src/app/WindowManager.cpp" line="179"/>
+        <location filename="../src/app/WindowManager.cpp" line="198"/>
         <source>Images (*.png *.jpg *.jpeg *.webp *.bmp);;All files (*)</source>
         <translation>图片 (*.png *.jpg *.jpeg *.webp *.bmp);;所有文件 (*)</translation>
     </message>

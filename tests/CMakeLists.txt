@@ -4,6 +4,7 @@ function(teakdesk_add_test test_name)
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/app
         ${CMAKE_SOURCE_DIR}/src/core
+        ${CMAKE_SOURCE_DIR}/src/sdk
     )
     target_link_libraries(${test_name} PRIVATE
         Qt6::Core
@@ -17,6 +18,8 @@ endfunction()
 teakdesk_add_test(tst_appsettings
     ${CMAKE_SOURCE_DIR}/src/core/AppSettings.h
     ${CMAKE_SOURCE_DIR}/src/core/AppSettings.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/TimeZoneCatalog.h
+    ${CMAKE_SOURCE_DIR}/src/core/TimeZoneCatalog.cpp
 )
 
 teakdesk_add_test(tst_theme
@@ -24,6 +27,8 @@ teakdesk_add_test(tst_theme
     ${CMAKE_SOURCE_DIR}/src/core/ThemeManager.cpp
     ${CMAKE_SOURCE_DIR}/src/core/AppSettings.h
     ${CMAKE_SOURCE_DIR}/src/core/AppSettings.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/TimeZoneCatalog.h
+    ${CMAKE_SOURCE_DIR}/src/core/TimeZoneCatalog.cpp
 )
 
 teakdesk_add_test(tst_material
@@ -36,6 +41,8 @@ teakdesk_add_test(tst_language
     ${CMAKE_SOURCE_DIR}/src/core/LanguageManager.cpp
     ${CMAKE_SOURCE_DIR}/src/core/AppSettings.h
     ${CMAKE_SOURCE_DIR}/src/core/AppSettings.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/TimeZoneCatalog.h
+    ${CMAKE_SOURCE_DIR}/src/core/TimeZoneCatalog.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Logging.h
     ${CMAKE_SOURCE_DIR}/src/core/Logging.cpp
 )
@@ -78,6 +85,28 @@ target_compile_definitions(tst_plugins PRIVATE
     TEAKDESK_TEST_TEMPLATE_DIR="${CMAKE_BINARY_DIR}/plugin-templates"
 )
 add_dependencies(tst_plugins teakdesk_plugin_templates)
+
+teakdesk_add_test(tst_sdk
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSDK.h
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSDK.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/AppSettings.h
+    ${CMAKE_SOURCE_DIR}/src/core/AppSettings.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/TimeZoneCatalog.h
+    ${CMAKE_SOURCE_DIR}/src/core/TimeZoneCatalog.cpp
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkSys.h
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkSys.cpp
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkFile.h
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkFile.cpp
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkNet.h
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkNet.cpp
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkDb.h
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkDb.cpp
+    ${CMAKE_SOURCE_DIR}/src/sdk/DeskSdkUtils.h
+)
+target_link_libraries(tst_sdk PRIVATE
+    Qt6::Network
+    Qt6::Sql
+)
 
 if(WIN32)
     target_sources(tst_material PRIVATE

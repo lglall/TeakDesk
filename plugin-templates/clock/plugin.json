@@ -1,7 +1,7 @@
 {
   "id": "clock",
   "name": "Clock",
-  "description": "Placeholder for a clock widget.",
+  "description": "Shows the time and date for selected time zones.",
   "translationContext": "ClockPlugin",
   "script": "ClockWidget.qml",
   "width": 188,

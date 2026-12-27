@@ -4,6 +4,7 @@
 
 class AppSettings;
 class AutoStartManager;
+class DeskSDK;
 class DesktopLayout;
 class LanguageManager;
 class MaterialBackend;
@@ -19,6 +20,7 @@ class AppController : public QObject
 
 public:
     AppController(QQmlEngine *engine, SingleInstanceGuard *guard, QObject *parent = nullptr);
+    ~AppController() override;
 
     void start();
 
@@ -30,5 +32,6 @@ private:
     MaterialBackend *m_materialBackend = nullptr;
     LanguageManager *m_languageManager = nullptr;
     TrayController *m_tray = nullptr;
+    DeskSDK *m_deskSdk = nullptr;
     WindowManager *m_windowManager = nullptr;
 };
