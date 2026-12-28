@@ -9,6 +9,9 @@ Item {
     property url iconSource: ""
     // 由 DesktopItem 注入的过滤后条目：[{ name, iconSource, path, isDir, modifiedMs, sizeBytes }]，包含文件夹与文件
     property var entries: []
+    // 由 DesktopItem 注入的显示方式："grid" 网格卡片（默认）/ "list" 整行列表
+    property string displayMode: "grid"
+    readonly property bool listMode: displayMode === "list"
     // 本地临时选择状态（不写盘）：选中条目路径与 Shift 范围锚点
     property var selectedPaths: []
     property string selectionAnchorPath: ""
@@ -21,6 +24,10 @@ Item {
     signal entryDragEnded(string path, real localX, real localY, bool canceled)
     // 条目双击打开请求：由宿主转交 C++ 校验后再调起系统默认程序
     signal entryOpenRequested(string path)
+    // 列表条目右键菜单请求：路径集合为右键时的本地选中集合（由宿主转交 C++ 校验后调用平台菜单）
+    signal entryContextMenuRequested(var paths)
+    // 列表空白右键：请求打开插件自身绑定路径的系统菜单（由宿主转交 C++）
+    signal backgroundContextMenuRequested()
     // 条目悬停信号：坐标均为 FolderWidget 本地坐标（鼠标指针位置），由宿主映射画布后交给 DesktopSurface；
     // 指针在条目内移动时通过 entryHoverMoved 更新位置，使提示持续显示在鼠标下方
     signal entryHoverStarted(string name, real modifiedMs, real sizeBytes, bool isDir,
@@ -29,9 +36,15 @@ Item {
     signal entryHoverEnded()
 
     // 文件夹双态：紧凑图标态（96×96）复用通用占位卡片且无标题栏；
-    // 任一方向拉大超过 96px 后宿主显示标题栏，本组件切换为真实条目网格
-    readonly property int cardWidth: Theme.space6 + Theme.space5 + Theme.space1
-    readonly property int cardHeight: Theme.space6 + Theme.space5 + Theme.space1
+    // 任一方向拉大超过 96px 后宿主显示标题栏，本组件按 displayMode 切换真实条目网格/列表
+    // 网格模式：纵向固定卡片 72×84（非正方形，宽 space6*2+space2、高 space6*2+space3+space2），
+    // 36px 系统图标 + 最多两行名称，比原 60×60 卡片显示更多名称信息
+    readonly property int cardWidth: Theme.space6 * 2 + Theme.space2
+    readonly property int cardHeight: Theme.space6 * 2 + Theme.space3 + Theme.space2
+    readonly property int cardIconSize: Theme.space6 + Theme.space1
+    // 列表模式：整行条目高 36px、左侧 24px 系统图标 + 单行名称
+    readonly property int listRowHeight: Theme.space6 + Theme.space1
+    readonly property int listIconSize: Theme.space5
 
     function wheelDelta(wheel) {
         return wheel.pixelDelta && wheel.pixelDelta.y !== 0
@@ -153,6 +166,7 @@ Item {
         pruneSelection()
         endEntryHover()
     }
+    onDisplayModeChanged: endEntryHover()
     onTitleBarVisibleChanged: {
         if (!titleBarVisible) {
             clearSelection()
@@ -192,13 +206,19 @@ Item {
                     return true
                 }
 
-                // 列表空白区点击清除选择：位于条目层下方，不拦截条目点击、拖出与滚轮
+                // 列表空白区点击清除选择：位于条目层下方，不拦截条目点击、拖出与滚轮；
+                // 左键清除选择，右键请求插件自身绑定路径的系统菜单
                 MouseArea {
                     anchors.fill: flick
-                    acceptedButtons: Qt.LeftButton
-                    onPressed: {
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onPressed: function(mouse) {
                         root.endEntryHover()
-                        root.clearSelection()
+                        if (mouse.button === Qt.LeftButton)
+                            root.clearSelection()
+                    }
+                    onClicked: function(mouse) {
+                        if (mouse.button === Qt.RightButton)
+                            root.backgroundContextMenuRequested()
                     }
                 }
 
@@ -219,11 +239,12 @@ Item {
                     onContentHeightChanged: contentY = Math.max(0, Math.min(contentY, Math.max(0, contentHeight - height)))
                     onHeightChanged: contentY = Math.max(0, Math.min(contentY, Math.max(0, contentHeight - height)))
 
-                    // Flow 自动换行排列真实条目，裁剪超出区域避免溢出组件
+                    // Flow 承担两种显示方式：网格模式自动换行图标卡片；列表模式条目占满行宽自然单列排列。
+                    // 复用同一条目 delegate，保证选择、多选、双击、悬停提示、右键与文件拖出逻辑完全一致
                     Flow {
                         id: flow
                         width: flick.width
-                        spacing: Theme.space2
+                        spacing: root.listMode ? Theme.space1 : Theme.space2
 
                         Repeater {
                             model: root.entries
@@ -232,8 +253,8 @@ Item {
                             // 未选中悬停覆盖层以单次约 120 ms opacity 淡入淡出（白名单例外，不动尺寸/布局）
                             Item {
                                 id: entryItem
-                                width: root.cardWidth
-                                height: root.cardHeight
+                                width: root.listMode ? flow.width : root.cardWidth
+                                height: root.listMode ? root.listRowHeight : root.cardHeight
 
                                 readonly property bool entryIsDir: modelData.isDir === true
                                 readonly property string entryPath: modelData.path ? String(modelData.path) : ""
@@ -273,21 +294,25 @@ Item {
                                     }
                                 }
 
+                                // 网格模式：顶部居中 36px 系统图标 + 下方最多两行名称
                                 Image {
                                     id: fileIcon
+                                    visible: !root.listMode
                                     anchors.top: parent.top
                                     anchors.topMargin: Theme.space1
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    width: Theme.space6
-                                    height: Theme.space6
+                                    width: root.cardIconSize
+                                    height: root.cardIconSize
                                     source: entryItem.entryIcon
-                                    sourceSize.width: Theme.space6 * 2
-                                    sourceSize.height: Theme.space6 * 2
+                                    sourceSize.width: root.cardIconSize * 2
+                                    sourceSize.height: root.cardIconSize * 2
                                     fillMode: Image.PreserveAspectFit
                                     smooth: true
                                 }
 
                                 Text {
+                                    id: gridLabel
+                                    visible: !root.listMode
                                     anchors.top: fileIcon.bottom
                                     anchors.topMargin: Theme.space1
                                     anchors.left: parent.left
@@ -299,18 +324,53 @@ Item {
                                     color: Theme.textPrimary
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontCaption
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
                                     elide: Text.ElideRight
                                 }
 
-                                // 文件与子文件夹条目均可选中、悬停、双击打开；仅文件条目支持拖出：
-                                // 移动超过 Theme.space2 启动拖拽，松手在文件夹外发 entryDragEnded（canceled=false）
+                                // 列表模式：左侧 24px 图标 + 右侧单行名称，整行铺满可用宽度
+                                Image {
+                                    id: listIcon
+                                    visible: root.listMode
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Theme.space2
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: root.listIconSize
+                                    height: root.listIconSize
+                                    source: entryItem.entryIcon
+                                    sourceSize.width: root.listIconSize * 2
+                                    sourceSize.height: root.listIconSize * 2
+                                    fillMode: Image.PreserveAspectFit
+                                    smooth: true
+                                }
+
+                                Text {
+                                    visible: root.listMode
+                                    anchors.left: listIcon.right
+                                    anchors.leftMargin: Theme.space2
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: Theme.space2
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: entryItem.entryName
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontBody
+                                    elide: Text.ElideRight
+                                }
+
+                                // 文件与子文件夹条目均可选中、悬停、双击打开与右键菜单；仅文件条目支持拖出：
+                                // 左键移动超过 Theme.space2 启动拖拽，松手在文件夹外发 entryDragEnded（canceled=false）；
+                                // 右键未选中条目先改为单选并更新锚点、已选中保持选中集合，右键释放发条目菜单请求
                                 MouseArea {
                                     id: entryMouse
                                     anchors.fill: parent
-                                    acceptedButtons: Qt.LeftButton
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     hoverEnabled: true
 
                                     property bool dragging: false
+                                    property bool leftPressed: false
                                     property real pressX: 0
                                     property real pressY: 0
 
@@ -334,16 +394,28 @@ Item {
                                     }
 
                                     onPressed: function(mouse) {
+                                        root.endEntryHover()
+                                        if (mouse.button === Qt.RightButton) {
+                                            leftPressed = false
+                                            dragging = false
+                                            if (entryItem.entryPath !== ""
+                                                    && !root.isSelected(entryItem.entryPath))
+                                                root.selectEntry(entryItem.entryPath, 0)
+                                            return
+                                        }
+                                        if (mouse.button !== Qt.LeftButton)
+                                            return
+                                        leftPressed = true
                                         pressX = mouse.x
                                         pressY = mouse.y
                                         dragging = false
-                                        root.endEntryHover()
                                         if (entryItem.entryPath !== "")
                                             root.selectEntry(entryItem.entryPath, mouse.modifiers)
                                     }
 
-                                    onDoubleClicked: {
-                                        if (!dragging && entryItem.entryPath !== "")
+                                    onDoubleClicked: function(mouse) {
+                                        if (mouse.button === Qt.LeftButton && !dragging
+                                                && entryItem.entryPath !== "")
                                             root.entryOpenRequested(entryItem.entryPath)
                                     }
 
@@ -354,7 +426,8 @@ Item {
                                             const hoverPoint = mapToItem(root, mouse.x, mouse.y)
                                             root.entryHoverMoved(hoverPoint.x, hoverPoint.y)
                                         }
-                                        if (!pressed || entryItem.entryIsDir || entryItem.entryPath === "")
+                                        if (!leftPressed || entryItem.entryIsDir
+                                                || entryItem.entryPath === "")
                                             return
                                         if (!dragging) {
                                             const dx = mouse.x - pressX
@@ -372,6 +445,20 @@ Item {
                                     }
 
                                     onReleased: function(mouse) {
+                                        if (mouse.button === Qt.RightButton) {
+                                            if (entryItem.entryPath !== ""
+                                                    && entryMouse.containsMouse
+                                                    && root.isSelected(entryItem.entryPath)) {
+                                                const paths = root.selectedPaths
+                                                        ? root.selectedPaths.slice() : []
+                                                if (paths.length > 0)
+                                                    root.entryContextMenuRequested(paths)
+                                            }
+                                            return
+                                        }
+                                        if (mouse.button !== Qt.LeftButton)
+                                            return
+                                        leftPressed = false
                                         if (!dragging)
                                             return
                                         dragging = false
@@ -383,6 +470,7 @@ Item {
                                     }
 
                                     onCanceled: {
+                                        leftPressed = false
                                         if (!dragging)
                                             return
                                         dragging = false

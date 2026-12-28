@@ -92,19 +92,50 @@ QStringList normalizedFolderExtensions(const QString &raw)
     return extensions;
 }
 
+QString folderSortToString(DesktopLayout::FolderSort sort)
+{
+    return sort == DesktopLayout::FolderSort::ModifiedTime ? QStringLiteral("modified")
+                                                           : QStringLiteral("name");
+}
+
+DesktopLayout::FolderSort folderSortFromString(const QString &value)
+{
+    // 仅接受规范值 modified；缺省或非法回退按文件名升序
+    return value == QStringLiteral("modified") ? DesktopLayout::FolderSort::ModifiedTime
+                                               : DesktopLayout::FolderSort::Name;
+}
+
+QString folderDisplayToString(DesktopLayout::FolderDisplay display)
+{
+    return display == DesktopLayout::FolderDisplay::List ? QStringLiteral("list")
+                                                         : QStringLiteral("grid");
+}
+
+DesktopLayout::FolderDisplay folderDisplayFromString(const QString &value)
+{
+    // 仅接受规范值 list；缺省或非法回退网格显示
+    return value == QStringLiteral("list") ? DesktopLayout::FolderDisplay::List
+                                           : DesktopLayout::FolderDisplay::Grid;
+}
+
 QJsonObject folderFilterToJson(const DesktopLayout::FolderFilter &filter)
 {
-    // 仅写出非默认字段：扩展名列表恒写（filter 非默认时至少有一项非默认），recursive 仅在开启时写
+    // 仅写出非默认字段：extensions 恒写；recursive/sort/display 仅在开启或非默认时写，
+    // 保证默认过滤（不过滤、不递归、按文件名、网格）省略整个 filter 对象
     QJsonObject object;
     object.insert(QStringLiteral("extensions"), QJsonArray::fromStringList(filter.extensions));
     if (filter.recursive)
         object.insert(QStringLiteral("recursive"), true);
+    if (filter.sort == DesktopLayout::FolderSort::ModifiedTime)
+        object.insert(QStringLiteral("sort"), folderSortToString(filter.sort));
+    if (filter.display == DesktopLayout::FolderDisplay::List)
+        object.insert(QStringLiteral("display"), folderDisplayToString(filter.display));
     return object;
 }
 
 DesktopLayout::FolderFilter folderFilterFromJson(const QJsonObject &object)
 {
-    // 容错读取：解析扩展名与递归开关；缺省或非法字段回退默认过滤，旧版日期/大小字段忽略
+    // 容错读取：解析扩展名、递归开关、排序与显示方式；缺省或非法字段回退默认值，旧版日期/大小字段忽略
     DesktopLayout::FolderFilter filter;
     const QJsonValue extensionsValue = object.value(QStringLiteral("extensions"));
     QStringList rawExtensions;
@@ -117,6 +148,8 @@ DesktopLayout::FolderFilter folderFilterFromJson(const QJsonObject &object)
     }
     filter.extensions = normalizedFolderExtensions(rawExtensions.join(QLatin1Char(',')));
     filter.recursive = object.value(QStringLiteral("recursive")).toBool(false);
+    filter.sort = folderSortFromString(object.value(QStringLiteral("sort")).toString());
+    filter.display = folderDisplayFromString(object.value(QStringLiteral("display")).toString());
     return filter;
 }
 
@@ -140,11 +173,12 @@ QStringList folderPathsFromJson(const QJsonObject &object, const QString &path)
 QString folderFilterKey(const QString &path, const QStringList &extraPaths,
                         const DesktopLayout::FolderFilter &filter)
 {
-    // 缓存键包含全部目录、过滤类型与递归开关；只有设置变更时才清空缓存，不监听目录变化
+    // 缓存键包含全部目录、过滤类型、递归开关与排序方式；显示方式不参与条目生成，切换列表/网格复用缓存
     QStringList roots = allFolderPaths(path, extraPaths);
     return roots.join(QLatin1Char('\x1f')) + QLatin1Char('\x1e')
            + QString::number(filter.recursive ? 1 : 0) + QLatin1Char('\x1e')
-           + filter.extensions.join(QLatin1Char(','));
+           + filter.extensions.join(QLatin1Char(',')) + QLatin1Char('\x1e')
+           + folderSortToString(filter.sort);
 }
 
 QUrl pathIconUrl(const QString &path)
@@ -160,6 +194,38 @@ bool folderEntryMatches(const QFileInfo &fileInfo, const DesktopLayout::FolderFi
     if (filter.extensions.isEmpty())
         return true;
     return filter.extensions.contains(fileInfo.suffix().toLower());
+}
+
+bool folderEntryLessByName(const QVariantMap &left, const QVariantMap &right)
+{
+    // 按文件名忽略大小写升序（a-z）；大小写同名时按区分大小写名称与绝对路径稳定决胜
+    const QString leftName = left.value(QStringLiteral("name")).toString();
+    const QString rightName = right.value(QStringLiteral("name")).toString();
+    const int insensitive = QString::compare(leftName, rightName, Qt::CaseInsensitive);
+    if (insensitive != 0)
+        return insensitive < 0;
+    const int sensitive = QString::compare(leftName, rightName, Qt::CaseSensitive);
+    if (sensitive != 0)
+        return sensitive < 0;
+    return left.value(QStringLiteral("path")).toString()
+           < right.value(QStringLiteral("path")).toString();
+}
+
+bool folderEntryLess(const QVariantMap &left, const QVariantMap &right,
+                     DesktopLayout::FolderSort sort)
+{
+    if (sort == DesktopLayout::FolderSort::ModifiedTime) {
+        // 按修改日期降序（近到远）；非法/缺失时间（-1）排在最后，时间相同按文件名升序
+        const qint64 leftModified = left.value(QStringLiteral("modifiedMs")).toLongLong();
+        const qint64 rightModified = right.value(QStringLiteral("modifiedMs")).toLongLong();
+        const bool leftValid = leftModified >= 0;
+        const bool rightValid = rightModified >= 0;
+        if (leftValid != rightValid)
+            return leftValid;
+        if (leftValid && leftModified != rightModified)
+            return leftModified > rightModified;
+    }
+    return folderEntryLessByName(left, right);
 }
 
 bool sameLocalPath(const QString &left, const QString &right)
@@ -555,6 +621,8 @@ QVariant DesktopLayout::data(const QModelIndex &index, int role) const
         return iconSourceFor(item.instanceId, item.pluginId, item.path);
     case FolderEntriesRole:
         return folderEntriesFor(item.pluginId, item.path, item.extraPaths, item.filter);
+    case FolderDisplayRole:
+        return folderDisplayToString(item.filter.display);
     default:
         return {};
     }
@@ -579,6 +647,7 @@ QHash<int, QByteArray> DesktopLayout::roleNames() const
         {BackgroundVisibleRole, QByteArrayLiteral("backgroundVisible")},
         {IconSourceRole, QByteArrayLiteral("iconSource")},
         {FolderEntriesRole, QByteArrayLiteral("folderEntries")},
+        {FolderDisplayRole, QByteArrayLiteral("folderDisplay")},
     };
 }
 
@@ -1132,25 +1201,37 @@ void DesktopLayout::finishChildDrag(int containerRow, int childIndex, qreal drop
     m_dirty = false;
 }
 
-bool DesktopLayout::dropFolderEntryToDesktop(int row, int childIndex, const QString &entryPath,
-                                             qreal dropX, qreal dropY, qreal viewportWidth,
-                                             qreal viewportHeight)
+bool DesktopLayout::dropFolderEntry(int row, int childIndex, const QString &entryPath,
+                                    qreal dropX, qreal dropY, qreal viewportWidth,
+                                    qreal viewportHeight)
 {
-    // 文件夹列表条目拖出：仅文件条目允许；松手必须落在源文件夹之外；
-    // 真实文件移动到 <数据目录>/desktop（同名自动重命名），成功后刷新源文件夹列表并追加顶层 file 插件
+    // 文件夹列表条目拖放：仅文件条目允许；松手必须落在源文件夹外；
+    // 优先命中另一个已绑定主目录的文件夹插件（移入其主目录并刷新列表，失败不回退 desktop）；
+    // 未命中时移出到 <数据目录>/desktop（同名自动重命名）并追加顶层 file 插件
     if (!qIsFinite(dropX) || !qIsFinite(dropY) || !qIsFinite(viewportWidth)
         || !qIsFinite(viewportHeight) || viewportWidth <= 0.0 || viewportHeight <= 0.0)
         return false;
     QRectF folderRect;
     if (!folderBindingAt(row, childIndex, nullptr, nullptr, nullptr, &folderRect))
         return false;
-    if (folderRect.contains(QPointF(dropX, dropY)))
+    const QPointF dropPoint(dropX, dropY);
+    if (folderRect.contains(dropPoint))
         return false;
 
     // 仅允许拖出当前列表中可见的真实文件条目；子文件夹条目与外部已变更的条目拒绝
     const QString sourcePath = resolveFolderEntry(row, childIndex, entryPath, true);
     if (sourcePath.isEmpty())
         return false;
+
+    // 落点在另一个已绑定主目录的文件夹插件内：移动真实文件到其主目录，不创建桌面插件、不写盘
+    QString targetFolderPath;
+    if (findFolderDropTargetAtPoint(m_items, row, childIndex, dropPoint, &targetFolderPath)) {
+        QString destinationPath;
+        if (!moveFileToDirectory(sourcePath, targetFolderPath, false, &destinationPath))
+            return false;
+        refreshFolderEntries();
+        return true;
+    }
 
     // 先校验内置 file 元数据再移动文件，避免移动成功后无法创建桌面插件
     const PluginRegistry::PluginInfo *baseInfo = baseInfoFor(QStringLiteral("file"));
@@ -1205,6 +1286,136 @@ bool DesktopLayout::openFolderEntry(int row, int childIndex, const QString &entr
         return false;
     emit folderEntryOpenRequested(entryAbsolute);
     return true;
+}
+
+bool DesktopLayout::showPluginContextMenu(int row, int childIndex)
+{
+    // 插件卡片右键：仅内置 file/folder 插件（顶层或容器子项）且绑定路径存在、类型匹配时发信号；
+    // 路径规范化与条目/打开校验共用 folderEntryAbsolutePath，不在 QML 中拼装/校验路径
+    if (row < 0 || row >= m_items.size())
+        return false;
+    const Item &top = m_items.at(row);
+    QString pluginId;
+    QString path;
+    if (childIndex >= 0) {
+        if (!isContainer(top) || childIndex >= top.children.size())
+            return false;
+        const Child &child = top.children.at(childIndex);
+        pluginId = child.pluginId;
+        path = child.path;
+    } else {
+        pluginId = top.pluginId;
+        path = top.path;
+    }
+    if (pluginId != QStringLiteral("file") && pluginId != QStringLiteral("folder"))
+        return false;
+    const QString absolutePath = folderEntryAbsolutePath(path);
+    if (absolutePath.isEmpty())
+        return false;
+    const QFileInfo info(absolutePath);
+    if (!info.exists())
+        return false;
+    const bool typeMatches =
+        pluginId == QStringLiteral("file") ? info.isFile() : info.isDir();
+    if (!typeMatches)
+        return false;
+    emit pluginContextMenuRequested(absolutePath, row, childIndex);
+    return true;
+}
+
+bool DesktopLayout::showFolderEntriesContextMenu(int row, int childIndex,
+                                                  const QVariantList &entryPaths)
+{
+    // 列表条目右键：目标文件夹必须存在且未折叠；逐个校验条目仍在当前列表（文件与子文件夹均可）
+    // 且文件系统存在，使用 sameLocalPath 去重保序后发信号
+    if (!folderBindingAt(row, childIndex, nullptr, nullptr, nullptr, nullptr))
+        return false;
+    QStringList paths;
+    for (const QVariant &value : entryPaths) {
+        const QString entryPath = resolveFolderEntry(row, childIndex, value.toString(), false);
+        if (entryPath.isEmpty())
+            continue;
+        const QFileInfo info(entryPath);
+        if (!info.exists() || (!info.isFile() && !info.isDir()))
+            continue;
+        const bool duplicate =
+            std::any_of(paths.cbegin(), paths.cend(), [&entryPath](const QString &existing) {
+                return sameLocalPath(existing, entryPath);
+            });
+        if (!duplicate)
+            paths.append(entryPath);
+    }
+    if (paths.isEmpty())
+        return false;
+    emit folderEntriesContextMenuRequested(paths);
+    return true;
+}
+
+void DesktopLayout::finishPluginContextMenu(int row, int childIndex, const QString &path)
+{
+    // 菜单关闭后核对模型位置仍匹配原路径：路径失效或类型不符则移除对应插件
+    // （顶层 removeItem / 容器子项 removeChild，沿容器析构规则归一化并写盘），再统一刷新文件夹列表
+    const QString targetPath = folderEntryAbsolutePath(path);
+    if (!targetPath.isEmpty() && row >= 0 && row < m_items.size()) {
+        const Item &top = m_items.at(row);
+        bool validPosition = false;
+        QString pluginId;
+        QString currentPath;
+        if (childIndex >= 0) {
+            if (isContainer(top) && childIndex < top.children.size()) {
+                const Child &child = top.children.at(childIndex);
+                validPosition = true;
+                pluginId = child.pluginId;
+                currentPath = child.path;
+            }
+        } else {
+            validPosition = true;
+            pluginId = top.pluginId;
+            currentPath = top.path;
+        }
+        if (validPosition
+            && (pluginId == QStringLiteral("file") || pluginId == QStringLiteral("folder"))) {
+            const QString currentAbsolute = folderEntryAbsolutePath(currentPath);
+            if (!currentAbsolute.isEmpty() && sameLocalPath(currentAbsolute, targetPath)) {
+                const QFileInfo info(targetPath);
+                const bool typeMatches =
+                    pluginId == QStringLiteral("file") ? info.isFile() : info.isDir();
+                if (!info.exists() || !typeMatches) {
+                    if (childIndex >= 0)
+                        removeChild(row, childIndex);
+                    else
+                        removeItem(row);
+                }
+            }
+        }
+    }
+    refreshFolderEntries();
+}
+
+void DesktopLayout::refreshFolderEntries()
+{
+    // 清空条目缓存后按行通知：顶层文件夹刷新 FolderEntriesRole，
+    // 含文件夹子项的容器刷新 ChildrenRole（容器子项列表经 childrenData 透传 folderEntries/folderDisplay）
+    m_folderEntriesCache.clear();
+    for (int row = 0; row < m_items.size(); ++row) {
+        const Item &item = m_items.at(row);
+        if (isContainer(item)) {
+            const bool hasFolderChild =
+                std::any_of(item.children.cbegin(), item.children.cend(),
+                            [](const Child &child) {
+                                return child.pluginId == QStringLiteral("folder");
+                            });
+            if (!hasFolderChild)
+                continue;
+            const QModelIndex changed = index(row, 0);
+            emit dataChanged(changed, changed, {ChildrenRole});
+            continue;
+        }
+        if (item.pluginId != QStringLiteral("folder"))
+            continue;
+        const QModelIndex changed = index(row, 0);
+        emit dataChanged(changed, changed, {FolderEntriesRole});
+    }
 }
 
 bool DesktopLayout::folderBindingAt(int row, int childIndex, QString *folderPath,
@@ -1689,6 +1900,7 @@ QVariantList DesktopLayout::childrenData(const Item &item) const
              iconSourceFor(child.instanceId, child.pluginId, child.path).toString()},
             {QStringLiteral("folderEntries"),
              folderEntriesFor(child.pluginId, child.path, child.extraPaths, child.filter)},
+            {QStringLiteral("folderDisplay"), folderDisplayToString(child.filter.display)},
         };
         map.insert(QStringLiteral("widgetSource"), info ? info->widgetSource() : QUrl());
         result.append(map);
@@ -1700,9 +1912,10 @@ QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QStr
                                               const QStringList &extraPaths,
                                               const FolderFilter &filter) const
 {
-    // 文件夹列表条目：只读目录元数据（不读取文件内容），按绑定目录顺序深度优先枚举；
-    // 子文件夹始终显示且不受扩展名过滤影响；递归时跳过隐藏项与符号链接目录，并用规范目录路径防循环；
-    // 绝对路径去重、总量上限 100 项；结果按全部目录+过滤条件缓存，仅在设置变更/文件移入移出时清空
+    // 文件夹列表条目：只读目录元数据（不读取文件内容），按绑定目录顺序递归枚举；
+    // 子文件夹始终显示且不受扩展名过滤影响；跳过隐藏项与符号链接目录，并用规范目录路径防循环；
+    // 绝对路径去重后按排序方式全局排序（名称忽略大小写升序 / 修改日期降序、同值按名称升序），
+    // 最后截断至最多 100 项；结果按目录+扩展名+递归+排序缓存，显示方式不参与缓存键
     if (pluginId != QStringLiteral("folder"))
         return {};
     const QStringList roots = allFolderPaths(path, extraPaths);
@@ -1727,7 +1940,7 @@ QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QStr
             {QStringLiteral("name"), info.fileName()},
             {QStringLiteral("iconSource"), pathIconUrl(absolutePath).toString()},
             // path/isDir 供文件夹列表文件条目拖出与 QML 区分文件/子文件夹；
-            // modifiedMs/sizeBytes 供悬停提示显示，均来自既有 QFileInfo（不额外读盘、不读取文件内容），不参与持久化
+            // modifiedMs/sizeBytes 供排序、悬停提示与元数据展示，均来自既有 QFileInfo（不额外读盘、不读取文件内容），不参与持久化
             {QStringLiteral("path"), absolutePath},
             {QStringLiteral("isDir"), isDir},
             {QStringLiteral("modifiedMs"),
@@ -1737,8 +1950,6 @@ QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QStr
     };
 
     std::function<void(const QString &)> walk = [&](const QString &dirPath) {
-        if (entries.size() >= kMaxFolderEntries)
-            return;
         const QFileInfo dirInfo(dirPath);
         if (!dirInfo.exists() || !dirInfo.isDir())
             return;
@@ -1752,8 +1963,6 @@ QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QStr
         const QFileInfoList children = QDir(dirPath).entryInfoList(
             QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
         for (const QFileInfo &child : children) {
-            if (entries.size() >= kMaxFolderEntries)
-                return;
             if (child.isHidden())
                 continue;
             if (child.isDir()) {
@@ -1769,23 +1978,29 @@ QVariantList DesktopLayout::folderEntriesFor(const QString &pluginId, const QStr
             }
         }
     };
-    for (const QString &root : roots) {
-        if (entries.size() >= kMaxFolderEntries)
-            break;
+    for (const QString &root : roots)
         walk(root);
-    }
+
+    // 统一全局排序后再截断，保证多目录/递归结果与「最多 100 项」均按所选排序规则取前 100 项
+    std::sort(entries.begin(), entries.end(), [&filter](const QVariant &left, const QVariant &right) {
+        return folderEntryLess(left.toMap(), right.toMap(), filter.sort);
+    });
+    if (entries.size() > kMaxFolderEntries)
+        entries.resize(kMaxFolderEntries);
     m_folderEntriesCache.insert(key, entries);
     return entries;
 }
 
 QVariantMap DesktopLayout::folderSettingsData(int row, int childIndex) const
 {
-    // 编辑已有文件夹时回填全部绑定目录（paths）、逗号连接的扩展名与递归开关
+    // 编辑已有文件夹时回填全部绑定目录（paths）、逗号连接的扩展名、递归开关、排序与显示方式
     QVariantMap data{
         {QStringLiteral("path"), QString()},
         {QStringLiteral("paths"), QVariantList()},
         {QStringLiteral("extensions"), QString()},
         {QStringLiteral("recursive"), false},
+        {QStringLiteral("sort"), folderSortToString(FolderSort::Name)},
+        {QStringLiteral("display"), folderDisplayToString(FolderDisplay::Grid)},
     };
     if (row < 0 || row >= m_items.size())
         return data;
@@ -1820,6 +2035,8 @@ QVariantMap DesktopLayout::folderSettingsData(int row, int childIndex) const
     data.insert(QStringLiteral("paths"), pathList);
     data.insert(QStringLiteral("extensions"), filter->extensions.join(QStringLiteral(", ")));
     data.insert(QStringLiteral("recursive"), filter->recursive);
+    data.insert(QStringLiteral("sort"), folderSortToString(filter->sort));
+    data.insert(QStringLiteral("display"), folderDisplayToString(filter->display));
     return data;
 }
 
@@ -1893,6 +2110,9 @@ QVariantMap DesktopLayout::applyFolderSettings(int row, int childIndex,
         filter.extensions = normalizedFolderExtensions(extensionsValue.toString());
     }
     filter.recursive = settings.value(QStringLiteral("recursive")).toBool();
+    // 排序与显示方式仅接受规范枚举字符串，缺省/非法回退默认（按文件名、网格显示）
+    filter.sort = folderSortFromString(settings.value(QStringLiteral("sort")).toString());
+    filter.display = folderDisplayFromString(settings.value(QStringLiteral("display")).toString());
 
     if (row < 0 || row >= m_items.size()) {
         return {{QStringLiteral("ok"), false},
@@ -1910,6 +2130,18 @@ QVariantMap DesktopLayout::applyFolderSettings(int row, int childIndex,
                 {QStringLiteral("error"), tr("The folder settings target is unavailable.")}};
     }
 
+    // 仅当目录、扩展名、递归或排序变化时才清空条目缓存；仅切换显示方式复用已有缓存与条目
+    const QString oldPrimaryPath =
+        childIndex >= 0 ? current.children.at(childIndex).path : current.path;
+    const QStringList oldExtraPaths =
+        childIndex >= 0 ? current.children.at(childIndex).extraPaths : current.extraPaths;
+    const FolderFilter oldFilter =
+        childIndex >= 0 ? current.children.at(childIndex).filter : current.filter;
+    const bool entriesInputChanged =
+        oldPrimaryPath != normalizedPaths.first() || oldExtraPaths != normalizedPaths.mid(1)
+        || oldFilter.extensions != filter.extensions || oldFilter.recursive != filter.recursive
+        || oldFilter.sort != filter.sort;
+
     const QString primaryPath = normalizedPaths.first();
     const QStringList extraPaths = normalizedPaths.mid(1);
     QList<Item> working = m_items;
@@ -1925,7 +2157,8 @@ QVariantMap DesktopLayout::applyFolderSettings(int row, int childIndex,
         working[row].extraPaths = extraPaths;
         working[row].filter = filter;
     }
-    m_folderEntriesCache.clear();
+    if (entriesInputChanged)
+        m_folderEntriesCache.clear();
     applyWorking(working, false);
     m_dirty = true;
     save();
@@ -1977,7 +2210,7 @@ void DesktopLayout::applyWorking(const QList<Item> &working, bool structural)
                      ItemHeightRole,     ResizableRole,    WidgetSourceRole,
                      IsContainerRole,    ChildrenRole,     CollapsedRole,
                      TitleBarVisibleRole, BackgroundVisibleRole, IconSourceRole,
-                     FolderEntriesRole};
+                     FolderEntriesRole,  FolderDisplayRole};
         } else {
             if (oldItem.x != newItem.x)
                 roles.append(PosXRole);
@@ -1997,10 +2230,15 @@ void DesktopLayout::applyWorking(const QList<Item> &working, bool structural)
             if (oldItem.path != newItem.path) {
                 roles.append(PluginNameRole);
                 roles.append(IconSourceRole);
-                roles.append(FolderEntriesRole);
+                if (!roles.contains(FolderEntriesRole))
+                    roles.append(FolderEntriesRole);
             }
-            if (oldItem.extraPaths != newItem.extraPaths || oldItem.filter != newItem.filter)
-                roles.append(FolderEntriesRole);
+            if (oldItem.extraPaths != newItem.extraPaths || oldItem.filter != newItem.filter) {
+                if (!roles.contains(FolderEntriesRole))
+                    roles.append(FolderEntriesRole);
+            }
+            if (oldItem.filter.display != newItem.filter.display)
+                roles.append(FolderDisplayRole);
             bool childrenDiffer = oldItem.children.size() != newItem.children.size();
             if (!childrenDiffer) {
                 for (int j = 0; j < oldItem.children.size(); ++j) {
@@ -2110,6 +2348,59 @@ bool DesktopLayout::findFolderDropTarget(const QList<Item> &items, const QRectF 
             consider(itemRect(item), item.path);
     }
     return found;
+}
+
+bool DesktopLayout::findFolderDropTargetAtPoint(const QList<Item> &items, int sourceRow,
+                                                 int sourceChildIndex,
+                                                 const QPointF &dropPoint,
+                                                 QString *folderPath) const
+{
+    // 列表条目拖入目标：按模型顺序从后往前查找（后绘制项视为上层），跳过源文件夹自身；
+    // 顶层文件夹（含折叠态标题栏）与未折叠容器内的文件夹子项均可作为主目录目标
+    if (!folderPath)
+        return false;
+    folderPath->clear();
+    for (int row = items.size() - 1; row >= 0; --row) {
+        const Item &item = items.at(row);
+        if (isContainer(item)) {
+            if (item.collapsed)
+                continue;
+            const QRectF containerRect = itemRect(item);
+            for (int childIndex = item.children.size() - 1; childIndex >= 0; --childIndex) {
+                if (row == sourceRow && childIndex == sourceChildIndex)
+                    continue;
+                const Child &child = item.children.at(childIndex);
+                if (child.pluginId != QStringLiteral("folder"))
+                    continue;
+                const QString path = child.path.trimmed();
+                if (path.isEmpty())
+                    continue;
+                const QPointF pos = childIndex < item.childPositions.size()
+                                        ? item.childPositions.at(childIndex)
+                                        : QPointF(kContainerPadding,
+                                                  kPluginHeader + kContainerPadding);
+                const QRectF rect(containerRect.left() + pos.x(), containerRect.top() + pos.y(),
+                                  child.width, effectiveChildHeight(child));
+                if (rect.contains(dropPoint)) {
+                    *folderPath = path;
+                    return true;
+                }
+            }
+            continue;
+        }
+        if (item.pluginId != QStringLiteral("folder"))
+            continue;
+        if (row == sourceRow && sourceChildIndex < 0)
+            continue;
+        const QString path = item.path.trimmed();
+        if (path.isEmpty())
+            continue;
+        if (itemRect(item).contains(dropPoint)) {
+            *folderPath = path;
+            return true;
+        }
+    }
+    return false;
 }
 
 void DesktopLayout::resolveDrop(QList<Item> &items, int movedRow, qreal viewportWidth,

@@ -6,6 +6,8 @@ Item {
     clip: true
 
     property url backgroundImage: ""
+    // 窗口外框开关：主窗口关闭以让背景图片/材质铺满到窗口四边
+    property bool showBorder: true
 
     readonly property string materialKey: MaterialBackend.effectiveMaterial
     readonly property bool hasImage: backgroundImage.toString() !== ""
@@ -35,9 +37,10 @@ Item {
         color: Qt.rgba(Theme.bgWindow.r, Theme.bgWindow.g, Theme.bgWindow.b, root.tintAlpha)
     }
 
-    // 窗口外框
+    // 窗口外框（仅普通窗口显示；主窗口 showBorder=false 不绘制）
     Rectangle {
         anchors.fill: parent
+        visible: root.showBorder
         color: "transparent"
         border.color: Theme.borderStrong
         border.width: 1

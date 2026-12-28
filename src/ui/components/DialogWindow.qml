@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// 设置类对话框共享窗口壳：固定 560×520、不可缩放，统一内容边距、标题栏关闭与 Esc 关闭；
+// 设置类对话框共享窗口壳：固定 560×560 紧凑方形、不可缩放，统一内容边距、标题栏关闭与 Esc 关闭；
 // 关闭后的销毁与资源释放由具体对话框在 onWindowClosing 中通知 WindowManager 处理
 BaseWindow {
     id: root
@@ -10,11 +10,11 @@ BaseWindow {
     default property alias content: contentLayout.data
 
     width: 560
-    height: 520
+    height: 560
     minimumWidth: 560
-    minimumHeight: 520
+    minimumHeight: 560
     maximumWidth: 560
-    maximumHeight: 520
+    maximumHeight: 560
     resizable: false
 
     onTitleBarCloseRequested: root.close()
@@ -24,9 +24,9 @@ BaseWindow {
         anchors.fill: parent
         anchors.leftMargin: Theme.space5
         anchors.rightMargin: Theme.space5
-        anchors.topMargin: root.titleBarHeight + Theme.space4
-        anchors.bottomMargin: Theme.space5
-        spacing: Theme.space4
+        anchors.topMargin: root.titleBarHeight + Theme.space3
+        anchors.bottomMargin: Theme.space4
+        spacing: Theme.space3
     }
 
     Shortcut {

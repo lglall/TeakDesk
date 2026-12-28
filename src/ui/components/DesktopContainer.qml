@@ -54,6 +54,7 @@ Rectangle {
                     titleBarVisible: child.titleBarVisible,
                     backgroundVisible: child.backgroundVisible === undefined ? true : !!child.backgroundVisible,
                     iconSource: child.iconSource ? String(child.iconSource) : "",
+                    folderDisplay: child.folderDisplay ? String(child.folderDisplay) : "grid",
                     widgetSource: child.widgetSource
                 })
             }
@@ -74,6 +75,7 @@ Rectangle {
                 titleBarVisible: child.titleBarVisible,
                 backgroundVisible: child.backgroundVisible === undefined ? true : !!child.backgroundVisible,
                 iconSource: child.iconSource ? String(child.iconSource) : "",
+                folderDisplay: child.folderDisplay ? String(child.folderDisplay) : "grid",
                 widgetSource: child.widgetSource
             })
         }
@@ -193,6 +195,7 @@ Rectangle {
             titleBarVisible: model.titleBarVisible
             backgroundVisible: model.backgroundVisible === undefined ? true : !!model.backgroundVisible
             iconSource: model.iconSource ? String(model.iconSource) : ""
+            folderDisplay: model.folderDisplay ? String(model.folderDisplay) : "grid"
             widgetSource: model.widgetSource
             folderEntries: root.childFolderEntries && root.childFolderEntries[index]
                            ? root.childFolderEntries[index] : []

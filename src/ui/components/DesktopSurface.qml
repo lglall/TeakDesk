@@ -355,6 +355,7 @@ Rectangle {
                 property url itemWidgetSource: model.widgetSource
                 property var itemChildItems: model.children
                 property var itemFolderEntries: model.folderEntries
+                property string itemFolderDisplay: model.folderDisplay
                 property Item surfaceItem: canvas
 
                 z: canvas.raisedItem === itemLoader.item ? 2 : 0
@@ -379,6 +380,7 @@ Rectangle {
                         iconSource: itemLoader.itemIconSource
                         widgetSource: itemLoader.itemWidgetSource
                         folderEntries: itemLoader.itemFolderEntries
+                        folderDisplay: itemLoader.itemFolderDisplay
                     }
                 }
 

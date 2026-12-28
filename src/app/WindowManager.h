@@ -11,6 +11,7 @@
 class AppSettings;
 class QJSEngine;
 class QQmlEngine;
+class QScreen;
 class ThemeManager;
 
 class WindowManager : public QObject
@@ -33,13 +34,14 @@ public:
     static WindowManager *create(QQmlEngine *engine, QJSEngine *jsEngine = nullptr);
 
     bool mainVisible() const;
+    // 主窗口原生 QWindow*（供 AppController 作为平台右键菜单的 owner，未创建时为空）
+    QWindow *mainWindow() const { return m_mainWindow; }
     int folderSettingsRow() const { return m_folderSettingsRow; }
     int folderSettingsChildIndex() const { return m_folderSettingsChildIndex; }
 
     Q_INVOKABLE void showMain();
     Q_INVOKABLE void hideMain();
     Q_INVOKABLE void toggleMain();
-    Q_INVOKABLE void minimizeMain();
     Q_INVOKABLE void openSettings();
     Q_INVOKABLE void settingsClosed(QObject *window);
     Q_INVOKABLE void openPluginMarket();
@@ -67,14 +69,20 @@ private:
     void applyTheme();
     void finishPendingMaterial();
     void applyNativeToWindows(MaterialBackend::EffectiveMaterial material, const QString &theme);
+    // 创建主窗口并应用任务栏图标隐藏与桌面层设置
+    void setupMainWindow();
     void noteWindowMoved(QWindow *window);
     void completeWindowMove();
+    // 主窗口固定在桌面底层：监听主显示器切换与工作区变化，自动贴合 availableGeometry
+    void watchPrimaryScreen();
+    void fitMainWindowToPrimaryScreen();
 
     QQmlEngine *m_engine = nullptr;
     AppSettings *m_settings = nullptr;
     ThemeManager *m_themeManager = nullptr;
     MaterialBackend *m_materialBackend = nullptr;
     QPointer<QWindow> m_mainWindow;
+    QPointer<QScreen> m_primaryScreen;
     QPointer<QWindow> m_settingsWindow;
     QPointer<QWindow> m_pluginMarketWindow;
     QPointer<QWindow> m_folderSettingsWindow;

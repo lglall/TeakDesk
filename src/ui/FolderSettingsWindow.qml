@@ -12,10 +12,13 @@ DialogWindow {
     property var folderPaths: []
     property int selectedPathIndex: -1
     property bool recursive: false
+    // 排序方式（name/modified）与显示方式（grid/list）：本地草稿，确定时随路径与过滤一起提交
+    property string sortMode: "name"
+    property string displayMode: "grid"
     // 过滤类型输入框显式宽度，与卡片内容区和目录区协调
     readonly property real filterInputWidth: 342
 
-    // 回填当前文件夹设置（全部目录、过滤类型与递归开关）；兼容仅返回 path 的旧数据
+    // 回填当前文件夹设置（全部目录、过滤类型、递归开关、排序与显示方式）；兼容仅返回 path 的旧数据
     function loadSettings() {
         const data = DesktopLayout.folderSettingsData(WindowManager.folderSettingsRow,
                                                        WindowManager.folderSettingsChildIndex)
@@ -33,6 +36,8 @@ DialogWindow {
         window.selectedPathIndex = paths.length > 0 ? 0 : -1
         extensionsInput.text = data.extensions ? String(data.extensions) : ""
         window.recursive = data.recursive === true
+        window.sortMode = data.sort === "modified" ? "modified" : "name"
+        window.displayMode = data.display === "list" ? "list" : "grid"
         window.errorText = ""
     }
 
@@ -113,7 +118,9 @@ DialogWindow {
                                                           WindowManager.folderSettingsChildIndex, {
                                                               "paths": window.folderPaths,
                                                               "extensions": extensionsInput.text,
-                                                              "recursive": window.recursive
+                                                              "recursive": window.recursive,
+                                                              "sort": window.sortMode,
+                                                              "display": window.displayMode
                                                           })
         if (!result.ok) {
             window.errorText = result.error ? String(result.error) : ""
@@ -148,7 +155,8 @@ DialogWindow {
     DialogCard {
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: Theme.space3
+            // 紧凑卡片内间距：在 560×560 窗口内同时容纳目录列表、新增设置行与错误提示
+            spacing: Theme.space2
 
             Text {
                 Layout.fillWidth: true
@@ -160,7 +168,8 @@ DialogWindow {
             }
 
             DialogListBox {
-                implicitHeight: Theme.space6 * 3 + Theme.space4
+                // 紧凑列表高度：恰好显示 3 行目录条目（行高 space6），减少空白占位
+                implicitHeight: Theme.space6 * 3
                 flickable: pathFlick
 
                 // 仅在滚轮/滚动条操作时滚动，interactive 关闭避免误拖动选中；滚轮由下方热区换算
@@ -299,8 +308,8 @@ DialogWindow {
 
         SettingRow {
             Layout.fillWidth: true
-            Layout.minimumHeight: 44
-            title: qsTr("Filter types")
+            Layout.minimumHeight: Theme.space6 + Theme.space1
+            title: qsTr("Filter types:")
 
             RowLayout {
                 spacing: Theme.space2
@@ -321,15 +330,38 @@ DialogWindow {
                 window.recursive = checked
             }
         }
-    }
 
-    Text {
-        Layout.fillWidth: true
-        text: qsTr("Leave empty or use * to show all types; folders are always shown.")
-        color: Theme.textSecondary
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontCaption
-        wrapMode: Text.WordWrap
+        // 排序方式：规则固定（文件名升序 a-z / 修改日期降序近到远），不提供升/降序设置
+        SettingRow {
+            Layout.fillWidth: true
+            Layout.minimumHeight: Theme.space6 + Theme.space1
+            title: qsTr("Sort by:")
+
+            SegmentedControl {
+                options: [
+                    { text: qsTr("By name"), value: "name" },
+                    { text: qsTr("By modified date"), value: "modified" }
+                ]
+                currentValue: window.sortMode
+                onActivated: function(value) { window.sortMode = value }
+            }
+        }
+
+        // 显示方式：切换列表/网格只改本地草稿，确定后由 C++ 更新显示角色并保留条目缓存
+        SettingRow {
+            Layout.fillWidth: true
+            Layout.minimumHeight: Theme.space6 + Theme.space1
+            title: qsTr("Display:")
+
+            SegmentedControl {
+                options: [
+                    { text: qsTr("Grid"), value: "grid" },
+                    { text: qsTr("List"), value: "list" }
+                ]
+                currentValue: window.displayMode
+                onActivated: function(value) { window.displayMode = value }
+            }
+        }
     }
 
     Text {

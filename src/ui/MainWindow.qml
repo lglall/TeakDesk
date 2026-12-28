@@ -3,14 +3,21 @@ import QtQuick
 BaseWindow {
     id: window
 
-    width: 960
-    height: 640
-    minimumWidth: 720
-    minimumHeight: 480
     title: "TeakDesk"
     iconSource: "qrc:/assets/icons/app_32.png"
+    // 主窗口启动前保持隐藏，由 WindowManager 按主显示器工作区贴合几何并显示；
+    // 位于桌面底层覆盖原桌面壁纸与图标，不受系统"显示桌面"影响的能力由 C++ 平台层 DesktopLayer
+    // 提供。Windows 下不设 WindowStaysOnBottomHint：Qt 会强制 HWND_BOTTOM 把窗口压到桌面窗口之下，
+    // 且无法在显示桌面时跟随 explorer 提升的桌面窗口；Windows 的 Z 序策略由平台层实现。
+    // 其它平台保留该标志作为降级兜底；无标题栏且不可移动缩放
+    visible: false
+    resizable: false
+    flags: Qt.Window | Qt.FramelessWindowHint
+           | (Qt.platform.os === "windows" ? 0 : Qt.WindowStaysOnBottomHint)
     // 主窗口无应用标题栏与品牌区：整窗作为插件容器面板，隐藏/退出由托盘与系统窗口事件负责
     showTitleBar: false
+    // 主窗口不绘制 1px 外框，避免背景图片/材质边缘被线条覆盖
+    showBorder: false
     backgroundImage: AppSettings.backgroundImageUrl
 
     onWindowClosing: function(close) {

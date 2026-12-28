@@ -43,9 +43,9 @@ QML 导入：`QtQuick`、`QtQuick.Layouts`、`TeakDesk`。不使用 `QtQuick.Con
 
 | 平台 | 额外依赖 |
 |---|---|
-| Windows | `user32`（`SetWindowCompositionAttribute`）、`dwmapi`（Win11 backdrop）；开机自启用 `QSettings` 写 HKCU Run 项（无额外库） |
-| macOS | `AppKit` 框架（`NSVisualEffectView`），`enable_language(OBJCXX)`；开机自启写 LaunchAgent plist（无额外框架） |
-| Linux | 无额外库（降级实现 + autostart .desktop）；构建机需 X11/xkbcommon/OpenGL 开发包 |
+| Windows | `user32`（`SetWindowCompositionAttribute`）、`dwmapi`（Win11 backdrop）、`shell32`/`ole32`/`uuid`（原生 `IContextMenu` 系统右键菜单与占用）；开机自启用 `QSettings` 写 HKCU Run 项（无额外库） |
+| macOS | `AppKit` 框架（`NSVisualEffectView`），`enable_language(OBJCXX)`；开机自启写 LaunchAgent plist（无额外框架）；右键菜单使用共享 `QMenu` 降级菜单（Qt Widgets 已链接） |
+| Linux | `libxcb`（`DesktopLayer` 写 `_NET_WM_WINDOW_TYPE_DESKTOP` / `_NET_WM_STATE` 设置 EWMH 桌面窗口类型，Qt xcb 插件本身依赖该库）；其余无额外库（降级实现 + autostart .desktop + 右键菜单共享 `QMenu` 降级菜单）；构建机需 X11/xcb/xkbcommon/OpenGL 开发包 |
 
 ## 3. 目录结构
 
@@ -68,7 +68,7 @@ TeakDesk/
 ├─ src/
 │  ├─ main.cpp
 │  ├─ app/        AppController · SingleInstanceGuard · TrayController · WindowManager
-│  ├─ core/       AppSettings · ThemeManager · LanguageManager · MaterialBackend · DesktopLayout · DesktopPlacement · DesktopSnap · DesktopResize · PluginRegistry · FileIconProvider
+│  ├─ core/       AppSettings · ThemeManager · LanguageManager · MaterialBackend · DesktopLayout · DesktopPlacement · DesktopSnap · DesktopResize · PluginRegistry · ShellContextMenu · FileIconProvider
 │  ├─ sdk/        DeskSDK（QML 门面）· DeskSdkSys · DeskSdkFile · DeskSdkNet · DeskSdkDb · DeskSdkUtils
 │  ├─ platform/   win/ · mac/ · linux/
 │  └─ ui/         MainWindow.qml · SettingsWindow.qml · PluginMarketWindow.qml · Theme.qml · components/（含 BaseWindow.qml、DesktopItem.qml、DesktopContainer.qml、DesktopResizeHandle.qml、PluginTitleBar.qml、PluginPlaceholder.qml）
@@ -83,13 +83,13 @@ TeakDesk/
   - `qt_add_executable(TeakDesk ...)`，`WIN32_EXECUTABLE TRUE`、`MACOSX_BUNDLE TRUE`，macOS bundle id `com.teakdesk.TeakDesk`。
   - `qt_add_qml_module(TeakDesk URI TeakDesk VERSION 1.0 OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/TeakDesk_qml_module QML_FILES ...)`；`Theme.qml` 设置 `QT_QML_SINGLETON_TYPE TRUE`。`OUTPUT_DIRECTORY` 必须独立于可执行文件名：Linux 输出文件无 `.exe` 后缀，默认模块目录 `build/<preset>/TeakDesk/` 会与可执行文件 `TeakDesk` 冲突（`ld: cannot open output file TeakDesk: Is a directory`）。SDK 的 C++ 源（`src/sdk/DeskSDK.*`、`DeskSdkSys.*`、`DeskSdkFile.*`、`DeskSdkNet.*`、`DeskSdkDb.*`、`DeskSdkUtils.h`）加入 `SOURCES`，`DeskSDK` 注册为 QML 单例 `DeskSDK`，四个模块类声明 `QML_ANONYMOUS`。
   - `qt_add_translations(TeakDesk TS_FILES i18n/teakdesk_zh_CN.ts RESOURCE_PREFIX "/i18n")`（Sprint 4 启用）。
-  - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi`，macOS 链 AppKit。
+  - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi shell32 ole32 uuid`，macOS 链 AppKit。
   - 当前模块：`Core Gui Qml Quick Widgets Network Sql LinguistTools Test`（`Test` 仅测试目标使用；`Sql` 仅用于 SDK 数据库模块，`QNetworkAccessManager` 与 SQLite 连接均按需懒创建；Linguist 工具 `lupdate`/`lrelease` 与 `Qt6LinguistTools` 随 Qt 6.12.1 基础包提供，Qt 6.12 仓库没有 `qttools` addon 模块，CI 的 `install-qt-action` 不要传 `modules: qttools`，否则 aqtinstall 直接失败）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`。
   - 静态资源用 `qt_add_resources(TeakDesk "teakdesk_assets" PREFIX "/assets" BASE "assets" FILES ...)` 打包，运行时路径 `:/assets/...`（QML 用 `qrc:/assets/...`）。
   - 插件改为 QML 脚本模板目录 `plugin-templates/`（无 `plugins/` 子项目、无动态库）；根项目定义自定义目标 `teakdesk_plugin_templates`（`ALL`），构建时清空并整目录复制 `${CMAKE_SOURCE_DIR}/plugin-templates`（仅 `weather`/`clock`/`container` 三个模板）到 `${CMAKE_BINARY_DIR}/plugin-templates`（保留图片/图标等资源）。`file`/`folder` 为内置插件：元数据内置于 `PluginRegistry`，QML（`src/ui/components/FileWidget.qml` / `FolderWidget.qml`）通过 `qt_add_qml_module(... QML_FILES ...)` 编译进 qrc 资源，不复制实例目录、不写 `instanceId`。宿主 `PluginRegistry` 解析内置元数据、解析模板清单、复制模板为实例目录与删除实例，无需 `QPluginLoader` 或额外 Qt 模块。
   - `enable_testing()` + `add_subdirectory(tests)` 已接入：`tst_appsettings`、`tst_theme`、`tst_material`、`tst_language`、`tst_desktoplayout`、`tst_plugins`、`tst_sdk`（测试目标直接编译对应 `.cpp`；Windows 额外链接 `dwmapi`，macOS 链接 AppKit；`tst_language` 另编入 `Logging`；`tst_sdk` 额外链接 `Qt6::Network` 与 `Qt6::Sql`，覆盖 SDK 四模块；插件相关测试通过编译宏 `TEAKDESK_TEST_TEMPLATE_DIR="${CMAKE_BINARY_DIR}/plugin-templates"` 获取构建产物模板目录，并依赖 `teakdesk_plugin_templates`，内置 `file`/`folder` 不依赖模板目录；用户插件实例目录在测试中默认落在临时 `desktop.json` 同级 `plugins/` 下隔离）。
 - 编译选项：Release 默认优化即可；可评估 `-flto`，如影响构建或收益不明显则不加。
-- 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）；包含 `WinMaterialBackend`/`WinAutoStart`、`MacMaterialBackend`/`MacAutoStart`、`LinuxMaterialBackend`/`LinuxAutoStart`。
+- 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）；包含 `WinMaterialBackend`/`WinAutoStart`/`WinShellContextMenu`、`MacMaterialBackend`/`MacAutoStart`/`MacShellContextMenu`、`LinuxMaterialBackend`/`LinuxAutoStart`/`LinuxShellContextMenu`；共享 `core/ShellContextMenu.*` 加入 QML 模块 `SOURCES`。
 - Windows 资源编译：`enable_language(RC)`，`target_sources(TeakDesk PRIVATE assets/teakdesk.rc)`（exe 图标 + VERSIONINFO）；`CMAKE_RC_COMPILER` 在 preset 中指向 MinGW `windres.exe`（否则 Ninja 以裸 `windres` 调用失败，改 preset 后需清空 `build/<preset>` 重新配置）。
 
 ## 5. CMakePresets.json（本机 Windows 开发）
@@ -133,7 +133,7 @@ D:/Qt/6.12.1/mingw_64/bin/lupdate.exe src plugin-templates -ts i18n/teakdesk_zh_
 - Sprint 1 执行 `git init`，`.gitignore` 至少包含：`build/`、`*.user`、`CMakeLists.txt.user`、`compile_commands.json`、`.cache/`、`.qt/`。
 - CI：`.github/workflows/ci.yml`，matrix `windows-latest` / `macos-latest` / `ubuntu-latest`：
   1. checkout；用 `jurplel/install-qt-action` 安装 Qt 6.12.1（`aqtsource` 固定到 `miurahr/aqtinstall` 提交 `4c759852b1108cc801d8e24979136b895b5155d4`：PyPI 3.3.0 不认识 Qt 6.11+ Windows 包布局，会请求不存在的 `.../qt6_6121/qt6_6121/Updates.xml` 而失败）；
-  2. Linux 额外安装构建依赖（X11 / xkbcommon / OpenGL 开发包、Ninja）；
+  2. Linux 额外安装构建依赖（X11 / libxcb / xkbcommon / OpenGL 开发包、Ninja），例如 `sudo apt-get install ninja-build libgl1-mesa-dev libxkbcommon-dev libxcb1-dev`；
   3. CMake configure Release + build；
   4. 运行单测：`ctest --test-dir build/ci --output-on-failure`，环境变量 `QT_QPA_PLATFORM=offscreen`；
   5. 三端均需绿灯，任何平台失败即阻断合并。

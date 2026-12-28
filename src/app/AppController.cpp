@@ -8,7 +8,9 @@
 #include "core/DesktopLayout.h"
 #include "core/FileIconProvider.h"
 #include "core/LanguageManager.h"
+#include "core/Logging.h"
 #include "core/MaterialBackend.h"
+#include "core/ShellContextMenu.h"
 #include "core/ThemeManager.h"
 #include "sdk/DeskSDK.h"
 
@@ -69,6 +71,19 @@ AppController::AppController(QQmlEngine *engine, SingleInstanceGuard *guard, QOb
             [](const QString &path) {
                 if (!path.isEmpty())
                     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+            });
+    // 文件/文件夹插件与列表条目系统右键菜单：菜单关闭后刷新列表，插件卡片菜单额外核对路径有效性并移除失效插件
+    connect(m_desktopLayout, &DesktopLayout::pluginContextMenuRequested, this,
+            [this](const QString &path, int row, int childIndex) {
+                if (!ShellContextMenu::show(m_windowManager->mainWindow(), {path}))
+                    qCWarning(lcApp) << "Failed to show plugin context menu:" << path;
+                m_desktopLayout->finishPluginContextMenu(row, childIndex, path);
+            });
+    connect(m_desktopLayout, &DesktopLayout::folderEntriesContextMenuRequested, this,
+            [this](const QStringList &paths) {
+                if (!ShellContextMenu::show(m_windowManager->mainWindow(), paths))
+                    qCWarning(lcApp) << "Failed to show folder entries context menu";
+                m_desktopLayout->refreshFolderEntries();
             });
     connect(m_windowManager, &WindowManager::mainVisibleChanged, this, [this]() {
         m_tray->setMainVisible(m_windowManager->mainVisible());

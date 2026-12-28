@@ -115,7 +115,8 @@ DialogWindow {
     DialogCard {
         SettingRow {
             Layout.fillWidth: true
-            Layout.minimumHeight: 44
+            // 与文件夹设置各设置行保持统一紧凑行高
+            Layout.minimumHeight: Theme.space6 + Theme.space1
             title: qsTr("Clock style")
 
             SegmentedControl {

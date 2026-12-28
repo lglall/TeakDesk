@@ -33,18 +33,29 @@ if(WIN32)
         src/platform/win/WinMaterialBackend.h
         src/platform/win/WinMaterialBackend.cpp
         src/platform/win/WinAutoStart.cpp
+        src/platform/win/WinShellContextMenu.cpp
+        src/platform/win/WinTaskbar.cpp
+        src/platform/win/WinDesktopLayer.cpp
     )
 elseif(APPLE)
     set(TEAKDESK_PLATFORM_SOURCES
         src/platform/mac/MacMaterialBackend.h
         src/platform/mac/MacMaterialBackend.mm
         src/platform/mac/MacAutoStart.mm
+        src/platform/mac/MacShellContextMenu.mm
+        src/platform/mac/MacTaskbar.mm
+        src/platform/mac/MacDesktopLayer.mm
     )
 else()
+    # Linux 桌面窗口层（_NET_WM_WINDOW_TYPE_DESKTOP）经 xcb 直接写入 X 属性
+    find_package(XCB REQUIRED)
     set(TEAKDESK_PLATFORM_SOURCES
         src/platform/linux/LinuxMaterialBackend.h
         src/platform/linux/LinuxMaterialBackend.cpp
         src/platform/linux/LinuxAutoStart.cpp
+        src/platform/linux/LinuxShellContextMenu.cpp
+        src/platform/linux/LinuxTaskbar.cpp
+        src/platform/linux/LinuxDesktopLayer.cpp
     )
 endif()
 
@@ -95,6 +106,10 @@ qt_add_qml_module(TeakDesk
         src/core/FileIconProvider.cpp
         src/core/PluginRegistry.h
         src/core/PluginRegistry.cpp
+        src/core/ShellContextMenu.h
+        src/core/ShellContextMenu.cpp
+        src/core/Taskbar.h
+        src/core/DesktopLayer.h
         src/core/ThemeManager.h
         src/core/ThemeManager.cpp
         src/core/MaterialBackend.h
@@ -189,10 +204,12 @@ target_link_libraries(TeakDesk PRIVATE
 
 if(WIN32)
     target_sources(TeakDesk PRIVATE assets/teakdesk.rc)
-    target_link_libraries(TeakDesk PRIVATE user32 dwmapi)
+    target_link_libraries(TeakDesk PRIVATE user32 dwmapi shell32 ole32 uuid)
 elseif(APPLE)
     find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
     target_link_libraries(TeakDesk PRIVATE ${APPKIT_FRAMEWORK})
+else()
+    target_link_libraries(TeakDesk PRIVATE XCB::XCB)
 endif()
 
 # 内置 QML 脚本插件模板：只读复制到构建产物 plugin-templates/，供运行时与测试读取

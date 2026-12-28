@@ -22,6 +22,8 @@ Rectangle {
     property url iconSource: ""
     property url widgetSource
     property var folderEntries: []
+    // 文件夹列表显示方式（"grid" 网格 / "list" 列表），由模型角色注入并绑定到内置 FolderWidget.displayMode
+    property string folderDisplay: "grid"
     property Item surface
     property Item raiseTarget
 
@@ -42,8 +44,8 @@ Rectangle {
     property real dragPressOffsetX: 0
     property real dragPressOffsetY: 0
 
-    // 提升当前交互项所在层级：顶层项提升自身，容器子项提升整个容器
-    readonly property bool active: dragArea.pressed || resizing
+    // 提升当前交互项所在层级：顶层项提升自身，容器子项提升整个容器；右键菜单不改变层级
+    readonly property bool active: dragArea.activeDrag || resizing
     readonly property Item raisedItem: root.raiseTarget ? root.raiseTarget : root
 
     x: root.childDragging ? root.liveX : root.itemX
@@ -136,8 +138,8 @@ Rectangle {
             return
         const row = root.isChild ? root.containerRow : root.itemIndex
         const childIndex = root.isChild ? root.childIndex : -1
-        DesktopLayout.dropFolderEntryToDesktop(row, childIndex, path, point.x, point.y,
-                                               root.surface.width, root.surface.height)
+        DesktopLayout.dropFolderEntry(row, childIndex, path, point.x, point.y,
+                                      root.surface.width, root.surface.height)
     }
 
     // 文件夹列表条目悬停：FolderWidget 只发本地指针坐标信号，宿主映射到画布并交给 DesktopSurface 延迟提示
@@ -166,6 +168,22 @@ Rectangle {
         const row = root.isChild ? root.containerRow : root.itemIndex
         const childIndex = root.isChild ? root.childIndex : -1
         DesktopLayout.openFolderEntry(row, childIndex, path)
+    }
+
+    // 插件卡片右键：由 C++ 校验绑定路径存在且类型匹配后调用平台系统菜单（仅文件/文件夹插件生效）
+    function requestPluginContextMenu() {
+        const row = root.isChild ? root.containerRow : root.itemIndex
+        const childIndex = root.isChild ? root.childIndex : -1
+        DesktopLayout.showPluginContextMenu(row, childIndex)
+    }
+
+    // 文件夹列表条目右键：路径集合由 FolderWidget 本地选择得出，C++ 再次校验后调用平台系统菜单
+    function requestFolderEntryContextMenu(paths) {
+        const row = root.isChild ? root.containerRow : root.itemIndex
+        const childIndex = root.isChild ? root.childIndex : -1
+        if (!paths || paths.length === 0)
+            return
+        DesktopLayout.showFolderEntriesContextMenu(row, childIndex, paths)
     }
 
     onActiveChanged: updateRaised()
@@ -244,9 +262,11 @@ Rectangle {
             item.pluginName = Qt.binding(function() { return root.pluginName })
             item.titleBarVisible = Qt.binding(function() { return root.titleBarVisible })
             item.iconSource = Qt.binding(function() { return root.iconSource })
-            // 仅声明 entries 的插件（文件夹列表）注入过滤后的真实文件条目
+            // 仅声明 entries/displayMode 的插件（文件夹列表）注入过滤后的真实条目与显示方式
             if (item.entries !== undefined)
                 item.entries = Qt.binding(function() { return root.folderEntries })
+            if (item.displayMode !== undefined)
+                item.displayMode = Qt.binding(function() { return root.folderDisplay })
             // 持续更新类插件（时钟）通过 hostVisible 感知内容区是否实际可见，以决定订阅/退订共享时间源
             if (item.hostVisible !== undefined)
                 item.hostVisible = Qt.binding(function() { return root.hostContentVisible })
@@ -275,6 +295,17 @@ Rectangle {
                     root.openFolderEntry(path)
                 })
             }
+            // 内置文件夹条目右键与列表空白右键信号：仅 FolderWidget 声明
+            if (item.entryContextMenuRequested !== undefined) {
+                item.entryContextMenuRequested.connect(function(paths) {
+                    root.requestFolderEntryContextMenu(paths)
+                })
+            }
+            if (item.backgroundContextMenuRequested !== undefined) {
+                item.backgroundContextMenuRequested.connect(function() {
+                    root.requestPluginContextMenu()
+                })
+            }
             // 内置文件夹条目悬停提示信号：仅 FolderWidget 声明
             if (item.entryHoverStarted !== undefined) {
                 item.entryHoverStarted.connect(function(name, modifiedMs, sizeBytes, isDir,
@@ -293,18 +324,23 @@ Rectangle {
         }
     }
 
-    // 有标题栏插件仅标题栏可拖动，主体空白区消费左键避免穿透到桌面空白区触发切页；
-    // 无标题栏插件由 dragArea 覆盖整卡，无需拦截层
+    // 有标题栏插件仅标题栏可拖动，主体空白区消费左右键避免穿透到桌面空白区触发切页，
+    // 右键打开插件绑定路径的系统菜单；无标题栏插件由 dragArea 覆盖整卡，无需拦截层
     MouseArea {
         id: bodyBlocker
         z: 0
         anchors.fill: parent
         enabled: root.titleBarVisible
-        acceptedButtons: Qt.LeftButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: function(mouse) {
+            if (mouse.button === Qt.RightButton)
+                root.requestPluginContextMenu()
+        }
     }
 
     // 通用拖动热区：有标题栏的插件仅标题栏空白区可拖动，无标题栏的文件/紧凑文件夹保持整卡拖动；
-    // 子项拖动时暂用父容器坐标实时预览，顶层拖动每帧向 C++ 请求磁吸位置
+    // 子项拖动时暂用父容器坐标实时预览，顶层拖动每帧向 C++ 请求磁吸位置；
+    // 右键仅触发插件系统菜单，不进入拖动状态（activeDrag 仅左键按下后为真）
     // 不设置手形光标：插件可点击但不一定用于拖拽，悬停保持系统默认箭头
     MouseArea {
         id: dragArea
@@ -312,13 +348,22 @@ Rectangle {
         y: 0
         width: parent.width
         height: root.titleBarVisible ? Theme.pluginHeader : parent.height
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
 
+        property bool activeDrag: false
         property real pressOffsetX: 0
         property real pressOffsetY: 0
 
         onPressed: function(mouse) {
-            if (!root.surface)
+            if (mouse.button !== Qt.LeftButton) {
+                dragArea.activeDrag = false
                 return
+            }
+            if (!root.surface) {
+                dragArea.activeDrag = false
+                return
+            }
+            dragArea.activeDrag = true
             if (root.isChild) {
                 const point = dragArea.mapToItem(root.surface, mouse.x, mouse.y)
                 const origin = root.mapToItem(root.surface, 0, 0)
@@ -337,7 +382,7 @@ Rectangle {
         }
 
         onPositionChanged: function(mouse) {
-            if (!dragArea.pressed || !root.surface)
+            if (!dragArea.activeDrag || !root.surface)
                 return
             if (root.isChild) {
                 const point = dragArea.mapToItem(root.surface, mouse.x, mouse.y)
@@ -358,7 +403,10 @@ Rectangle {
             DesktopLayout.moveItem(root.itemIndex, snapped.x, snapped.y, false)
         }
 
-        onReleased: {
+        onReleased: function(mouse) {
+            if (mouse.button !== Qt.LeftButton || !dragArea.activeDrag)
+                return
+            dragArea.activeDrag = false
             if (!root.surface)
                 return
             root.releaseRaised()
@@ -376,12 +424,21 @@ Rectangle {
         }
 
         onCanceled: {
+            if (!dragArea.activeDrag)
+                return
+            dragArea.activeDrag = false
             root.releaseRaised()
             if (root.isChild) {
                 root.childDragging = false
                 return
             }
             DesktopLayout.commitItemPosition(root.itemIndex)
+        }
+
+        // 右键仅在按下与释放均位于本热区时触发插件系统菜单，不写盘、不触发拖动
+        onClicked: function(mouse) {
+            if (mouse.button === Qt.RightButton)
+                root.requestPluginContextMenu()
         }
 
         // 滚轮转发给插件（文件夹列表滚动）：插件自行消费时不会到达此层，两条路径均只滚动一次

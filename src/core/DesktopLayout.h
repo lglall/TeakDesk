@@ -47,12 +47,26 @@ public:
         BackgroundVisibleRole,
         IconSourceRole,
         FolderEntriesRole,
+        FolderDisplayRole,
     };
 
-    // 文件夹列表过滤条件：按扩展名过滤（空=全部）并可递归遍历子文件夹
+    // 文件夹列表排序方式：按文件名升序（a-z，忽略大小写）或按修改日期降序（近到远）
+    enum class FolderSort {
+        Name,
+        ModifiedTime,
+    };
+    // 文件夹列表显示方式：网格卡片或整行列表
+    enum class FolderDisplay {
+        Grid,
+        List,
+    };
+
+    // 文件夹列表过滤与展示条件：按扩展名过滤（空=全部）、递归遍历、排序方式与显示方式
     struct FolderFilter {
         QStringList extensions;
         bool recursive = false;
+        FolderSort sort = FolderSort::Name;
+        FolderDisplay display = FolderDisplay::Grid;
 
         bool operator==(const FolderFilter &other) const = default;
     };
@@ -85,11 +99,20 @@ public:
     Q_INVOKABLE void finishItemDrop(int row, qreal viewportWidth, qreal viewportHeight);
     Q_INVOKABLE void finishChildDrag(int containerRow, int childIndex, qreal dropX, qreal dropY,
                                      qreal viewportWidth, qreal viewportHeight);
-    // 文件夹列表文件条目拖到文件夹外：真实文件移动到 <数据目录>/desktop（同名自动重命名），
-    // 并在落点创建 file 插件；row/childIndex 语义与 folderSettingsData 一致（childIndex < 0 为顶层）
-    Q_INVOKABLE bool dropFolderEntryToDesktop(int row, int childIndex, const QString &entryPath,
-                                              qreal dropX, qreal dropY, qreal viewportWidth,
-                                              qreal viewportHeight);
+    // 文件夹列表文件条目拖放：落点在另一个已绑定主目录的文件夹插件矩形内时移入该主目录并刷新列表，
+    // 否则移动到 <数据目录>/desktop 并在落点创建 file 插件；row/childIndex 语义与 folderSettingsData 一致
+    Q_INVOKABLE bool dropFolderEntry(int row, int childIndex, const QString &entryPath,
+                                     qreal dropX, qreal dropY, qreal viewportWidth,
+                                     qreal viewportHeight);
+    // 文件/文件夹插件卡片右键：校验绑定路径存在且类型匹配后发出 pluginContextMenuRequested
+    Q_INVOKABLE bool showPluginContextMenu(int row, int childIndex);
+    // 文件夹列表条目右键：校验每个条目仍在当前列表且存在，去重后发出 folderEntriesContextMenuRequested
+    Q_INVOKABLE bool showFolderEntriesContextMenu(int row, int childIndex,
+                                                   const QVariantList &entryPaths);
+    // 插件卡片菜单关闭后调用：目标位置仍匹配且路径失效/类型不符时移除对应插件，并统一刷新文件夹列表
+    void finishPluginContextMenu(int row, int childIndex, const QString &path);
+    // 清空文件夹条目缓存，并只通知 folder 行与含 folder 子项的容器行刷新列表角色（不写盘、无定时器）
+    void refreshFolderEntries();
     // 文件夹列表条目双击打开：校验目标文件夹未折叠、条目仍在当前列表且文件系统存在
     // （文件与子文件夹均可），通过后发 folderEntryOpenRequested(绝对路径)，由 AppController 调系统默认程序
     Q_INVOKABLE bool openFolderEntry(int row, int childIndex, const QString &entryPath);
@@ -122,6 +145,10 @@ signals:
     void pageCountChanged();
     // 文件夹条目双击打开请求（已通过 C++ 校验的本地绝对路径），由 AppController 调起系统默认程序
     void folderEntryOpenRequested(const QString &path);
+    // 文件/文件夹插件卡片系统右键菜单请求（path 为规范化绝对路径；row/childIndex 用于菜单关闭后定位插件）
+    void pluginContextMenuRequested(const QString &path, int row, int childIndex);
+    // 文件夹列表条目系统右键菜单请求（已校验仍在当前列表且存在、去重保序的绝对路径集合）
+    void folderEntriesContextMenuRequested(const QStringList &paths);
 
 private:
     struct Child {
@@ -182,6 +209,9 @@ private:
     // 查找文件落点深度重叠的文件夹（顶层或未折叠容器子项，且已绑定主目录）；用于文件拖入文件夹前拦截
     bool findFolderDropTarget(const QList<Item> &items, const QRectF &dropRect,
                               QString *folderPath) const;
+    // 文件夹列表条目松手落点命中的另一个已绑定主目录文件夹插件（跳过源自身，多个命中取上层）
+    bool findFolderDropTargetAtPoint(const QList<Item> &items, int sourceRow, int sourceChildIndex,
+                                     const QPointF &dropPoint, QString *folderPath) const;
     // 解析目标文件夹插件绑定（顶层或未折叠容器子项；要求主目录非空）；用于列表拖出/双击打开
     bool folderBindingAt(int row, int childIndex, QString *folderPath, QStringList *extraPaths,
                          FolderFilter *filter, QRectF *folderRect) const;

@@ -1,16 +1,20 @@
 #include "WindowManager.h"
 
 #include "core/AppSettings.h"
+#include "core/DesktopLayer.h"
 #include "core/Logging.h"
 #include "core/MaterialBackend.h"
+#include "core/Taskbar.h"
 #include "core/ThemeManager.h"
 
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJSEngine>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -45,9 +49,12 @@ WindowManager::WindowManager(QQmlEngine *engine, AppSettings *settings, ThemeMan
     // 先确定有效材质，避免窗口首帧按默认材质创建后再切换
     m_materialBackend->setRequestedMaterial(m_settings->material());
 
-    m_mainWindow = createWindow(QStringLiteral("MainWindow"));
-    if (m_mainWindow)
-        connect(m_mainWindow, &QWindow::visibleChanged, this, &WindowManager::mainVisibleChanged);
+    setupMainWindow();
+    // 启动即把主窗口贴合主屏工作区，并跟随主屏切换/分辨率/任务栏变化（仅信号驱动，无轮询定时器）
+    if (qGuiApp)
+        connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this,
+                &WindowManager::watchPrimaryScreen);
+    watchPrimaryScreen();
 
     // 材质/主题变化统一走 WindowManager，协调“原生模糊开关”与“QML 着色 alpha”的先后时序
     connect(m_settings, &AppSettings::materialChanged, this, &WindowManager::applyMaterial);
@@ -84,12 +91,12 @@ void WindowManager::showMain()
 {
     if (!m_mainWindow)
         return;
+    // 最小化后从任务栏恢复需先 showNormal；显示/恢复均不 raise/requestActivate，避免置前抢焦点
     if (m_mainWindow->visibility() == QWindow::Minimized)
         m_mainWindow->showNormal();
-    else
+    fitMainWindowToPrimaryScreen();
+    if (!m_mainWindow->isVisible())
         m_mainWindow->show();
-    m_mainWindow->raise();
-    m_mainWindow->requestActivate();
 }
 
 void WindowManager::hideMain()
@@ -104,12 +111,6 @@ void WindowManager::toggleMain()
         hideMain();
     else
         showMain();
-}
-
-void WindowManager::minimizeMain()
-{
-    if (m_mainWindow)
-        m_mainWindow->showMinimized();
 }
 
 void WindowManager::openSettings()
@@ -251,6 +252,36 @@ void WindowManager::completeWindowMove()
     m_movingWindow = nullptr;
 }
 
+void WindowManager::watchPrimaryScreen()
+{
+    // 主屏变化时切换信号订阅并立即重新贴合；Qt 屏幕信号在对象销毁时自动断开
+    QScreen *screen = QGuiApplication::primaryScreen();
+    if (m_primaryScreen != screen) {
+        if (m_primaryScreen)
+            disconnect(m_primaryScreen, nullptr, this, nullptr);
+        m_primaryScreen = screen;
+        if (m_primaryScreen) {
+            connect(m_primaryScreen, &QScreen::availableGeometryChanged, this,
+                    &WindowManager::fitMainWindowToPrimaryScreen);
+            connect(m_primaryScreen, &QScreen::geometryChanged, this,
+                    &WindowManager::fitMainWindowToPrimaryScreen);
+        }
+    }
+    fitMainWindowToPrimaryScreen();
+}
+
+void WindowManager::fitMainWindowToPrimaryScreen()
+{
+    if (!m_mainWindow)
+        return;
+    QScreen *screen = m_primaryScreen ? m_primaryScreen.data() : QGuiApplication::primaryScreen();
+    if (!screen)
+        return;
+    const QRect target = screen->availableGeometry();
+    if (target.isValid() && m_mainWindow->geometry() != target)
+        m_mainWindow->setGeometry(target);
+}
+
 void WindowManager::applyNativeToWindows(MaterialBackend::EffectiveMaterial material, const QString &theme)
 {
     if (m_mainWindow)
@@ -336,6 +367,18 @@ void WindowManager::finishPendingMaterial()
             MaterialBackend::resolveMaterial(requested, m_materialBackend->capabilities());
         applyNativeToWindows(target, theme);
     }
+}
+
+void WindowManager::setupMainWindow()
+{
+    m_mainWindow = createWindow(QStringLiteral("MainWindow"));
+    if (!m_mainWindow)
+        return;
+    // Windows 下移除主窗口任务栏/Alt+Tab 图标，需在窗口首次显示前设置
+    Taskbar::hideIcon(m_mainWindow);
+    // 设为桌面层窗口：始终位于普通应用窗口之下且不受系统"显示桌面"影响
+    DesktopLayer::apply(m_mainWindow);
+    connect(m_mainWindow, &QWindow::visibleChanged, this, &WindowManager::mainVisibleChanged);
 }
 
 void WindowManager::showAuxiliaryWindow(QPointer<QWindow> &target, const QString &qmlType)

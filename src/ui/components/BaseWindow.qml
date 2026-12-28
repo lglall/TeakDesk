@@ -6,6 +6,8 @@ Window {
     property bool showTitleBar: true
     property bool showMinimizeButton: false
     property bool resizable: true
+    // 是否绘制窗口 1px 外框：主窗口关闭，设置/市场弹窗保持默认
+    property bool showBorder: true
     property string iconSource: ""
     property url backgroundImage: ""
     // 由 WindowManager 在系统移动/缩放期间置 true，驱动特效暂停
@@ -45,6 +47,7 @@ Window {
     GlassSurface {
         anchors.fill: parent
         backgroundImage: root.backgroundImage
+        showBorder: root.showBorder
     }
 
     // 可选装饰特效层：位于内容之上、标题栏与缩放热区之下

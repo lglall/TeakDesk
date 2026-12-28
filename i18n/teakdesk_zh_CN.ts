@@ -140,10 +140,6 @@
         <translation>搜索时区</translation>
     </message>
     <message>
-        <source>Search time zones or cities</source>
-        <translation type="vanished">搜索时区或城市</translation>
-    </message>
-    <message>
         <location filename="../src/ui/ClockSettingsWindow.qml" line="194"/>
         <source>%1 (Local)</source>
         <translation>%1（本地）</translation>
@@ -473,24 +469,24 @@
 <context>
     <name>DesktopLayout</name>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1855"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2072"/>
         <source>Please choose a folder.</source>
         <translation>请选择文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1870"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2087"/>
         <source>The selected folder does not exist.</source>
         <translation>所选文件夹不存在。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1874"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2091"/>
         <source>The selected path is not a folder.</source>
         <translation>所选路径不是文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="1899"/>
-        <location filename="../src/core/DesktopLayout.cpp" line="1906"/>
-        <location filename="../src/core/DesktopLayout.cpp" line="1910"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2119"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2126"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2130"/>
         <source>The folder settings target is unavailable.</source>
         <translation>文件夹设置目标不可用。</translation>
     </message>
@@ -498,17 +494,17 @@
 <context>
     <name>DesktopSurface</name>
     <message>
-        <location filename="../src/ui/components/DesktopSurface.qml" line="311"/>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="329"/>
         <source>Open Plugin Market from the tray to add icons and widgets.</source>
         <translation>从托盘打开插件市场，添加图标或小组件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/DesktopSurface.qml" line="476"/>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="499"/>
         <source>Modified: %1</source>
         <translation>修改时间：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/DesktopSurface.qml" line="486"/>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="509"/>
         <source>Size: %1</source>
         <translation>大小：%1</translation>
     </message>
@@ -560,58 +556,75 @@
         <translation>文件夹设置</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="303"/>
-        <source>Filter types</source>
-        <translation>过滤类型</translation>
-    </message>
-    <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="141"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="148"/>
         <source>Choose which folders and files to show when the folder expands.</source>
         <translation>选择文件夹展开时要显示的文件夹和文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="155"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="162"/>
         <source>File directories</source>
         <translation>文件目录</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="270"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="277"/>
         <source>No folders added yet.</source>
         <translation>尚未添加文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="295"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="302"/>
         <source>Add</source>
         <translation>添加</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="311"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="310"/>
+        <source>Filter types:</source>
+        <translation>过滤类型：</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="318"/>
         <source>e.g. png, jpg, txt (comma separated, empty for all)</source>
         <translation>例如 png, jpg, txt（逗号分隔，留空显示全部）</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="319"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="326"/>
         <source>Include files in subfolders</source>
         <translation>包含子文件夹中的文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="328"/>
-        <source>Leave empty or use * to show all types; folders are always shown.</source>
-        <translation>留空或使用 * 表示显示所有类型；文件夹始终显示。</translation>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="336"/>
+        <source>Sort by:</source>
+        <translation>排序方式：</translation>
     </message>
     <message>
-        <source>Cancel</source>
-        <translation type="vanished">取消</translation>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="340"/>
+        <source>By name</source>
+        <translation>按文件名</translation>
     </message>
     <message>
-        <source>Save</source>
-        <translation type="vanished">保存</translation>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="341"/>
+        <source>By modified date</source>
+        <translation>按修改日期</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="352"/>
+        <source>Display:</source>
+        <translation>显示方式：</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="356"/>
+        <source>Grid</source>
+        <translation>网格显示</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="357"/>
+        <source>List</source>
+        <translation>列表显示</translation>
     </message>
 </context>
 <context>
     <name>FolderWidget</name>
     <message>
-        <location filename="../src/ui/components/FolderWidget.qml" line="399"/>
+        <location filename="../src/ui/components/FolderWidget.qml" line="491"/>
         <source>No matching items</source>
         <translation>没有匹配的项目</translation>
     </message>
@@ -665,13 +678,6 @@
     </message>
 </context>
 <context>
-    <name>MainWindow</name>
-    <message>
-        <source>Your productivity workspace.</source>
-        <translation type="vanished">你的效率工作台。</translation>
-    </message>
-</context>
-<context>
     <name>PluginMarketWindow</name>
     <message>
         <location filename="../src/ui/PluginMarketWindow.qml" line="13"/>
@@ -718,6 +724,24 @@
         <location filename="../src/ui/SettingsWindow.qml" line="63"/>
         <source>Appearance</source>
         <translation>外观</translation>
+    </message>
+</context>
+<context>
+    <name>ShellContextMenu</name>
+    <message>
+        <location filename="../src/core/ShellContextMenu.cpp" line="49"/>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <location filename="../src/core/ShellContextMenu.cpp" line="51"/>
+        <source>Show in Folder</source>
+        <translation>在文件夹中显示</translation>
+    </message>
+    <message>
+        <location filename="../src/core/ShellContextMenu.cpp" line="53"/>
+        <source>Copy Path</source>
+        <translation>复制路径</translation>
     </message>
 </context>
 <context>
