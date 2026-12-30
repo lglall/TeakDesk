@@ -2,6 +2,7 @@
 
 #include "core/AppSettings.h"
 #include "core/DesktopLayer.h"
+#include "core/DesktopWatcher.h"
 #include "core/Logging.h"
 #include "core/MaterialBackend.h"
 #include "core/Taskbar.h"
@@ -49,7 +50,20 @@ WindowManager::WindowManager(QQmlEngine *engine, AppSettings *settings, ThemeMan
     // 先确定有效材质，避免窗口首帧按默认材质创建后再切换
     m_materialBackend->setRequestedMaterial(m_settings->material());
 
+    // 主窗口隐藏期间监听系统桌面空白区域双击，命中后恢复显示主窗口
+    m_desktopWatcher = new DesktopWatcher(this);
+    connect(m_desktopWatcher, &DesktopWatcher::desktopDoubleClicked, this,
+            &WindowManager::showMain);
+
     setupMainWindow();
+    if (m_mainWindow) {
+        // 仅主窗口隐藏时需要系统级监听；显示后立即拆除鼠标钩子，避免常驻全局钩子
+        connect(m_mainWindow, &QWindow::visibleChanged, this, [this]() {
+            if (m_desktopWatcher)
+                m_desktopWatcher->setEnabled(!mainVisible());
+        });
+        m_desktopWatcher->setEnabled(!mainVisible());
+    }
     // 启动即把主窗口贴合主屏工作区，并跟随主屏切换/分辨率/任务栏变化（仅信号驱动，无轮询定时器）
     if (qGuiApp)
         connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this,
@@ -74,6 +88,9 @@ WindowManager::WindowManager(QQmlEngine *engine, AppSettings *settings, ThemeMan
 
 WindowManager::~WindowManager()
 {
+    // 先停用系统监听并释放钩子，再销毁窗口
+    delete m_desktopWatcher;
+    m_desktopWatcher = nullptr;
     delete m_clockSettingsWindow;
     delete m_folderSettingsWindow;
     delete m_pluginMarketWindow;

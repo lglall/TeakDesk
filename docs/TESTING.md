@@ -46,7 +46,7 @@ Sprint 3 落地组件后评估是否补充（不强制阻塞）：
 
 使用 `Qt6::QuickTest`，同样以 offscreen 平台在 CI 中运行；若组件测试引入明显复杂度或维护成本，仅保留 C++ 单测 + 手工冒烟，并在本文件登记取舍。
 
-## 4. 手工冒烟清单（对应 `docs/PRD.md` AC-01 ~ AC-40）
+## 4. 手工冒烟清单（对应 `docs/PRD.md` AC-01 ~ AC-42）
 
 Windows 每个 Sprint 收尾必须逐项执行；macOS / Linux 按第 5 节平台差异口径执行。
 
@@ -56,6 +56,8 @@ Windows 每个 Sprint 收尾必须逐项执行；macOS / Linux 按第 5 节平�
 - [ ] AC-01 显示桌面（Sprint 22）：主窗口可见时按 Win+D / 点击任务栏右端"显示桌面"按钮，其它应用窗口全部最小化而主窗口仍完整可见、无最小化/恢复动画且仍位于最底层（此时打开任意应用窗口应覆盖主窗口）；再次 Win+D 恢复其它窗口后主窗口仍在最底层；主窗口可见时点击任意插件、拖动插件响应正常，且主窗口不会被置顶到其他应用窗口之上；macOS 按 F11 / 触控板显示桌面手势、Linux 按 WM 显示桌面快捷键同样不应隐藏主窗口（Linux 仅 X11 会话，Wayland 为已知降级）
 - [ ] AC-02 整窗为透明桌面布局面板铺满，背景图片/材质/颜色与可选特效在空白区可见；主窗口无 1px QML 外框（`GlassSurface.showBorder: false`），设置背景图片时图片完整覆盖至窗口四边、无边缘细线；无缩放热区、不可移动/缩放；无系统标题栏残留；始终位于普通应用窗口之下，点击不置顶；主屏分辨率或任务栏位置/显隐变化后自动重新贴合工作区
 - [ ] AC-03 按 Alt+F4 关闭主窗口：主窗口隐藏并露出原桌面，托盘图标在，任务管理器进程仍在；托盘"隐藏主窗口"同样隐藏（Windows 无主窗口任务栏按钮，任务栏关闭入口不再适用）
+- [ ] AC-41 双击空白显隐：主窗口可见时双击插件、容器、标题栏、文件夹列表条目或列表空白均不隐藏主窗口且不影响其原有交互；左键双击主窗口空白区域（非插件区域）主窗口隐藏并露出原桌面，托盘图标与进程仍在；主窗口隐藏时左键双击系统桌面空白区域（Windows：桌面背景/图标间隙；macOS：桌面空白）主窗口恢复显示并位于桌面底层固定铺满、不置前/不抢焦点；双击桌面图标、任务栏或其它应用窗口不会触发显示；主窗口显示后立即拆除系统鼠标监听（无残留全局钩子/常驻 Timer/线程），反复隐藏/显示后响应正常；Windows 下桌面图标双击仍按系统默认行为打开图标且不误触发主窗口显示
+- [ ] AC-42 主窗口空白区右键菜单：在主窗口空白区域右键（插件、容器、标题栏、文件夹列表/条目等非空白处不弹桌面菜单，保持原有右键/拖动/双击行为）弹出菜单，项依次为“刷新 / 新建 ▸ / 设置”；选择“刷新”仅刷新当前页文件夹列表（其他页切回后再按需重读，不常驻轮询）；展开“新建 ▸”包含“文件夹”与 Windows `ShellNew` 支持的系统新建类型（本地化类型名排序，显示 `类型名 (.ext)`；macOS/Linux 仅“文件夹”）；选择“新建 ▸ 文件夹”或某文件类型后在 `<数据目录>/desktop` 生成对应文件夹/空文件（目录不存在时自动创建，同名自动生成 `name (1)`/`name (1).ext` 且不覆盖），并在当前页右键落点添加对应 `folder`/`file` 插件、写入 `desktop.json`，重启后仍在；若当前页存在绑定 `desktop` 的文件夹插件，新条目即时出现在列表；选择“设置”打开应用设置窗口（已打开时置前）；菜单弹出与右键操作不触发切页/拖动/隐藏，无新增 QML 告警、`Timer` 或动画
 - [ ] AC-04 任务栏与 Alt+Tab：Windows 下任务栏无主窗口图标、Alt+Tab 无主窗口条目；主窗口无自绘最小化/关闭按钮，无任务栏最小化/关闭入口；托盘显示/隐藏与 Alt+F4 仍正常
 
 ### 托盘（AC-05 ~ AC-08）
@@ -158,10 +160,10 @@ Windows 每个 Sprint 收尾必须逐项执行；macOS / Linux 按第 5 节平�
 
 | 平台 | 差异点 | 验收口径 |
 |---|---|---|
-| Windows 10（本机） | 无 Mica；毛玻璃使用 `ACCENT_ENABLE_BLURBEHIND`（不用拖动发滞的 `ACRYLICBLURBEHIND`），拖动/缩放期间保持原生模糊开启以保留真实毛玻璃，并立即暂停特效动画降低拖动重绘；系统右键菜单使用 Explorer 原生 `IContextMenu`（同父多选多 PIDL、跨父选桌面完整 PIDL）；主窗口由 `WinTaskbar` 设置 `WS_EX_TOOLWINDOW`/清除 `WS_EX_APPWINDOW` 隐藏任务栏与 Alt+Tab 图标 | 毛玻璃用 `SetWindowCompositionAttribute`（`ACCENT_ENABLE_BLURBEHIND`）；全量冒烟必须通过；拖动时毛玻璃可见与流畅度人工确认并回写 UI_DESIGN；AC-38 需验证真实原生菜单与删除/属性命令（含跨父多选）；AC-01/AC-04/AC-40 需验证任务栏无主窗口图标、Alt+Tab 无主窗口条目 |
+| Windows 10（本机） | 无 Mica；毛玻璃使用 `ACCENT_ENABLE_BLURBEHIND`（不用拖动发滞的 `ACRYLICBLURBEHIND`），拖动/缩放期间保持原生模糊开启以保留真实毛玻璃，并立即暂停特效动画降低拖动重绘；系统右键菜单使用 Explorer 原生 `IContextMenu`（同父多选多 PIDL、跨父选桌面完整 PIDL）；主窗口由 `WinTaskbar` 设置 `WS_EX_TOOLWINDOW`/清除 `WS_EX_APPWINDOW` 隐藏任务栏与 Alt+Tab 图标；主窗口隐藏期间由 `WinDesktopWatcher` 通过 `WH_MOUSE_LL` + explorer 桌面窗口识别 + `AccessibleObjectFromPoint` 排除桌面图标监听系统桌面空白区双击 | 毛玻璃用 `SetWindowCompositionAttribute`（`ACCENT_ENABLE_BLURBEHIND`）；全量冒烟必须通过；拖动时毛玻璃可见与流畅度人工确认并回写 UI_DESIGN；AC-38 需验证真实原生菜单与删除/属性命令（含跨父多选）；AC-01/AC-04/AC-40 需验证任务栏无主窗口图标、Alt+Tab 无主窗口条目；AC-41 需在真实桌面验证空白区双击显示、图标双击不触发及钩子显示后拆除；AC-42 验证主窗口空白区右键菜单及 `ShellNew` 类型（系统支持类型实时枚举并按本地化名称排序）、新建落盘与插件添加 |
 | Windows 11 22H2+ | 走 DWM backdrop；系统右键菜单同 Windows 10 原生 `IContextMenu` | 同全量冒烟；若本机无 Win11，依赖 CI 编译 + 后续真机抽检并登记 |
-| macOS 12+ | 托盘点击由系统弹菜单；双击可能不派发；NSVisualEffectView；系统右键菜单使用共享 `QMenu` 降级菜单（打开/在文件夹中显示/复制路径）；`MacTaskbar` 为 `hideIcon` 空操作降级 | 冒烟中 AC-05 放宽为"托盘菜单'设置…'可打开设置窗口"；系统托盘菜单行为以真机为准；录结果；AC-38 按降级菜单验收并确认三端编译；Windows 任务栏/Alt+Tab 隐藏不适用，按 macOS 默认窗口行为验收 |
-| Linux | 托盘依赖桌面环境；无原生模糊；合成器缺失；系统右键菜单使用共享 `QMenu` 降级菜单（打开/在文件夹中显示/复制路径）；`LinuxTaskbar` 为 `hideIcon` 空操作降级 | 托盘在支持环境（KDE / GNOME+AppIndicator）验证；材质只验降级表现与降级提示；无合成器验证退化纯色；AC-38 按降级菜单验收并确认三端编译；Windows 任务栏/Alt+Tab 隐藏不适用，按 Linux 默认窗口行为验收 |
+| macOS 12+ | 托盘点击由系统弹菜单；双击可能不派发；NSVisualEffectView；系统右键菜单使用共享 `QMenu` 降级菜单（打开/在文件夹中显示/复制路径）；`MacTaskbar` 为 `hideIcon` 空操作降级；`MacDesktopWatcher` 使用 `NSEvent` 全局监听 + `CGWindowListCopyWindowInfo` + `AXUIElementCopyElementAtPosition`（无辅助功能权限时自动降级为仅排除普通窗口/不排除图标） | 冒烟中 AC-05 放宽为"托盘菜单'设置…'可打开设置窗口"；系统托盘菜单行为以真机为准；录结果；AC-38 按降级菜单验收并确认三端编译；AC-41 验证桌面空白双击显示主窗口、图标/其它窗口不触发，无权限时允许降级并记录；AC-42 验证空白区右键菜单仅含“文件夹”新建项、落盘与插件添加正常；Windows 任务栏/Alt+Tab 隐藏不适用，按 macOS 默认窗口行为验收 |
+| Linux | 托盘依赖桌面环境；无原生模糊；合成器缺失；系统右键菜单使用共享 `QMenu` 降级菜单（打开/在文件夹中显示/复制路径）；`LinuxTaskbar` 为 `hideIcon` 空操作降级；`LinuxDesktopWatcher` 为空操作降级（不监听全局鼠标） | 托盘在支持环境（KDE / GNOME+AppIndicator）验证；材质只验降级表现与降级提示；无合成器验证退化纯色；AC-38 按降级菜单验收并确认三端编译；AC-41 仅验证主窗口空白区双击隐藏与三端编译，桌面双击显示在 Linux 不生效；AC-42 验证空白区右键菜单仅含“文件夹”新建项、落盘与插件添加正常；Windows 任务栏/Alt+Tab 隐藏不适用，按 Linux 默认窗口行为验收 |
 
 平台验证结果统一回写到本文件末尾的登记表。
 

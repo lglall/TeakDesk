@@ -103,20 +103,27 @@ Rectangle {
         onFinished: root.handlePageMotionFinished()
     }
 
-    // 空白区水平拖动切页：放在画布之下，插件/容器自带 MouseArea 优先消费事件；
-    // 仅在多页、非动画中且文件夹设置对话框未打开时启用，拖动跟手平移、松手按阈值切页或回弹
+    // 空白区交互：左键双击空白区将主窗口隐藏到托盘；多页且文件夹设置对话框未打开时，
+    // 按住左键水平拖动切页；右键空白区打开宿主 C++ 菜单（刷新/新建/设置）；
+    // 放在画布之下，插件/容器受限的自带 MouseArea 优先消费事件（点击插件不隐藏/不切页/不弹桌面菜单）；
+    // 拖动跟手平移、松手按阈值切页或回弹
     MouseArea {
         id: pageSwipeArea
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
-        enabled: !root.pageAnimating && DesktopLayout.pageCount > 1
-                 && WindowManager.folderSettingsRow < 0
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        enabled: !root.pageAnimating
+        readonly property bool swipeEnabled: DesktopLayout.pageCount > 1
+                                             && WindowManager.folderSettingsRow < 0
 
         property real pressX: 0
         property real pressY: 0
         property bool horizontalDrag: false
+        property bool leftPressed: false
 
         onPressed: function(mouse) {
+            if (mouse.button !== Qt.LeftButton)
+                return
+            leftPressed = true
             pressX = mouse.x
             pressY = mouse.y
             horizontalDrag = false
@@ -125,7 +132,7 @@ Rectangle {
         }
 
         onPositionChanged: function(mouse) {
-            if (!pressed || root.pageAnimating)
+            if (!leftPressed || !pressed || root.pageAnimating || !pageSwipeArea.swipeEnabled)
                 return
             const dx = mouse.x - pressX
             const dy = mouse.y - pressY
@@ -140,6 +147,13 @@ Rectangle {
         }
 
         onReleased: function(mouse) {
+            if (mouse.button !== Qt.LeftButton || !leftPressed)
+                return
+            leftPressed = false
+            if (!pageSwipeArea.swipeEnabled) {
+                horizontalDrag = false
+                return
+            }
             const dx = mouse.x - pressX
             const dy = mouse.y - pressY
             const isHorizontal = horizontalDrag
@@ -155,8 +169,24 @@ Rectangle {
         }
 
         onCanceled: {
+            leftPressed = false
             horizontalDrag = false
-            root.reboundPage()
+            if (pageSwipeArea.swipeEnabled)
+                root.reboundPage()
+        }
+
+        // 双击主窗口空白区域隐藏到托盘（露出原桌面）；插件/容器/列表自身消费事件，不会到达此层
+        onDoubleClicked: function(mouse) {
+            if (mouse.button === Qt.LeftButton)
+                WindowManager.hideMain()
+        }
+
+        // 右键主窗口空白区：把画布坐标与视口尺寸交给宿主 C++ 弹出菜单
+        onClicked: function(mouse) {
+            if (mouse.button !== Qt.RightButton)
+                return
+            const point = canvas.mapFromItem(pageSwipeArea, mouse.x, mouse.y)
+            DesktopLayout.showDesktopContextMenu(point.x, point.y, canvas.width, canvas.height)
         }
     }
 

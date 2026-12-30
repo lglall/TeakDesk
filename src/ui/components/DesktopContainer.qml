@@ -23,8 +23,8 @@ Rectangle {
     radius: Theme.radiusMd
     color: Theme.bgSurface
     border.width: 1
-    border.color: headerDrag.pressed ? Theme.borderSelected : Theme.borderStrong
-    z: headerDrag.pressed ? 2 : 0
+    border.color: headerDrag.leftPressed ? Theme.borderSelected : Theme.borderStrong
+    z: headerDrag.leftPressed ? 2 : 0
 
     onChildItemsChanged: syncChildren()
     Component.onCompleted: syncChildren()
@@ -105,16 +105,16 @@ Rectangle {
         }
     }
 
-    // 容器主体空白区消费左键，避免穿透到桌面空白区误触发切页；标题栏、子项与缩放手柄位于其上层
+    // 容器主体空白区消费左右键，避免穿透到桌面空白区误触发切页、双击隐藏或桌面右键菜单；标题栏、子项与缩放手柄位于其上层
     MouseArea {
         id: bodyBlocker
         z: 0
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
     }
 
     // 标题栏空白区域充当整体拖动条；坐标换算到桌面画布后由 C++ snapPosition 磁吸，松手才写盘
-    // 不设置手形光标，悬停保持系统默认箭头
+    // 不设置手形光标，悬停保持系统默认箭头；仅左键触发拖动，右键只消费事件避免穿透到桌面空白区
     MouseArea {
         id: headerDrag
         z: 2
@@ -122,11 +122,18 @@ Rectangle {
         y: 0
         width: parent.width
         height: Theme.pluginHeader
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
 
+        property bool leftPressed: false
         property real pressOffsetX: 0
         property real pressOffsetY: 0
 
         onPressed: function(mouse) {
+            if (mouse.button !== Qt.LeftButton) {
+                leftPressed = false
+                return
+            }
+            leftPressed = true
             pressOffsetX = mouse.x
             pressOffsetY = mouse.y
             DesktopLayout.beginItemDrag(root.itemIndex)
@@ -135,7 +142,7 @@ Rectangle {
         }
 
         onPositionChanged: function(mouse) {
-            if (!headerDrag.pressed || !root.surface)
+            if (!leftPressed || !root.surface)
                 return
             const point = headerDrag.mapToItem(root.surface, mouse.x, mouse.y)
             const rawX = point.x - headerDrag.pressOffsetX
@@ -145,7 +152,10 @@ Rectangle {
             DesktopLayout.moveItem(root.itemIndex, snapped.x, snapped.y, false)
         }
 
-        onReleased: {
+        onReleased: function(mouse) {
+            if (mouse.button !== Qt.LeftButton || !leftPressed)
+                return
+            leftPressed = false
             if (!root.surface)
                 return
             root.surface.releaseItem(root)
@@ -153,6 +163,9 @@ Rectangle {
         }
 
         onCanceled: {
+            if (!leftPressed)
+                return
+            leftPressed = false
             if (!root.surface)
                 return
             root.surface.releaseItem(root)

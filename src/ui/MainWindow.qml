@@ -14,7 +14,8 @@ BaseWindow {
     resizable: false
     flags: Qt.Window | Qt.FramelessWindowHint
            | (Qt.platform.os === "windows" ? 0 : Qt.WindowStaysOnBottomHint)
-    // 主窗口无应用标题栏与品牌区：整窗作为插件容器面板，隐藏/退出由托盘与系统窗口事件负责
+    // 主窗口无应用标题栏与品牌区：整窗作为插件容器面板，空白区双击隐藏到托盘；
+    // 隐藏后双击系统桌面空白区域恢复显示，退出由托盘与系统窗口事件负责
     showTitleBar: false
     // 主窗口不绘制 1px 外框，避免背景图片/材质边缘被线条覆盖
     showBorder: false

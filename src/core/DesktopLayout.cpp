@@ -1392,6 +1392,107 @@ void DesktopLayout::finishPluginContextMenu(int row, int childIndex, const QStri
     refreshFolderEntries();
 }
 
+bool DesktopLayout::showDesktopContextMenu(qreal x, qreal y, qreal viewportWidth,
+                                           qreal viewportHeight)
+{
+    // 主窗口空白区右键：只把画布坐标与视口交给宿主弹菜单，菜单动作统一回到 DesktopLayout/WindowManager
+    if (!qIsFinite(x) || !qIsFinite(y) || !qIsFinite(viewportWidth) || !qIsFinite(viewportHeight)
+        || viewportWidth <= 0.0 || viewportHeight <= 0.0)
+        return false;
+    emit desktopContextMenuRequested(x, y, viewportWidth, viewportHeight);
+    return true;
+}
+
+QVariantMap DesktopLayout::createDesktopEntry(const QString &extension, const QString &displayName,
+                                              qreal x, qreal y, qreal viewportWidth,
+                                              qreal viewportHeight)
+{
+    // 主窗口空白区右键“新建”：目录固定为 <数据目录>/desktop（懒创建），
+    // 同名自动重命名（复用 uniqueDestinationPath），文件创建为空文件并复用 dropUrls 添加当前页内置插件；
+    // 任何失败均回滚刚创建的占位条目，避免桌面残留无插件的文件/文件夹
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("path"), QString());
+    if (!qIsFinite(x) || !qIsFinite(y) || !qIsFinite(viewportWidth) || !qIsFinite(viewportHeight)
+        || viewportWidth <= 0.0 || viewportHeight <= 0.0) {
+        result.insert(QStringLiteral("error"), QStringLiteral("invalid viewport"));
+        return result;
+    }
+    const QString root = storageRootPath(m_dataDirectory);
+    if (root.isEmpty() || QDir::isRelativePath(root)) {
+        result.insert(QStringLiteral("error"), QStringLiteral("invalid data directory"));
+        return result;
+    }
+    const QString desktopDirectoryPath = QDir(root).filePath(QStringLiteral("desktop"));
+    if (!QDir().mkpath(desktopDirectoryPath)) {
+        result.insert(QStringLiteral("error"), QStringLiteral("failed to create desktop directory"));
+        return result;
+    }
+
+    const QDir desktopDirectory(desktopDirectoryPath);
+    const QString normalizedExtension = extension.trimmed();
+    QString createdPath;
+    if (normalizedExtension.isEmpty()) {
+        const QString candidate =
+            uniqueDestinationPath(desktopDirectory, tr("New Folder"));
+        if (candidate.isEmpty() || !QDir().mkpath(candidate)) {
+            result.insert(QStringLiteral("error"), QStringLiteral("failed to create folder"));
+            return result;
+        }
+        createdPath = candidate;
+    } else {
+        const QString ext = normalizedExtension.startsWith(QLatin1Char('.'))
+                                ? normalizedExtension.mid(1)
+                                : normalizedExtension;
+        static const QRegularExpression invalidNameChars(
+            QStringLiteral(R"([\\/:*?"<>|\x00-\x1f])"));
+        if (ext.isEmpty() || ext == QStringLiteral(".") || ext == QStringLiteral("..")
+            || ext.contains(invalidNameChars) || ext.endsWith(QLatin1Char('.'))
+            || ext.endsWith(QLatin1Char(' '))) {
+            result.insert(QStringLiteral("error"), QStringLiteral("invalid extension"));
+            return result;
+        }
+        QString typeName = displayName.trimmed();
+        typeName.remove(invalidNameChars);
+        typeName = typeName.trimmed();
+        if (typeName.isEmpty())
+            typeName = ext;
+        // 与资源管理器“新建文本文档.txt”命名习惯一致：New %1.ext（中文译文提供“新建%1”）
+        const QString fileName =
+            QStringLiteral("%1.%2").arg(tr("New %1").arg(typeName)).arg(ext);
+        const QString candidate = uniqueDestinationPath(desktopDirectory, fileName);
+        if (candidate.isEmpty()) {
+            result.insert(QStringLiteral("error"), QStringLiteral("failed to allocate name"));
+            return result;
+        }
+        QFile file(candidate);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+            result.insert(QStringLiteral("error"), QStringLiteral("failed to create file"));
+            return result;
+        }
+        file.close();
+        createdPath = candidate;
+    }
+
+    // 复用外部拖入的插件创建与写盘逻辑（落点居中、8px 避让、视口夹取），保证与拖入行为一致
+    const QVariantList urls{QVariant(QUrl::fromLocalFile(createdPath))};
+    const int added = dropUrls(urls, x, y, viewportWidth, viewportHeight);
+    if (added <= 0) {
+        const QFileInfo info(createdPath);
+        if (info.isDir())
+            QDir().rmdir(createdPath);
+        else
+            QFile::remove(createdPath);
+        result.insert(QStringLiteral("error"), QStringLiteral("failed to add desktop plugin"));
+        return result;
+    }
+    // 若当前页存在绑定 desktop 目录的文件夹插件，同步刷新其条目列表
+    refreshFolderEntries();
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("path"), createdPath);
+    return result;
+}
+
 void DesktopLayout::refreshFolderEntries()
 {
     // 清空条目缓存后按行通知：顶层文件夹刷新 FolderEntriesRole，

@@ -43,9 +43,9 @@ QML 导入：`QtQuick`、`QtQuick.Layouts`、`TeakDesk`。不使用 `QtQuick.Con
 
 | 平台 | 额外依赖 |
 |---|---|
-| Windows | `user32`（`SetWindowCompositionAttribute`）、`dwmapi`（Win11 backdrop）、`shell32`/`ole32`/`uuid`（原生 `IContextMenu` 系统右键菜单与占用）；开机自启用 `QSettings` 写 HKCU Run 项（无额外库） |
-| macOS | `AppKit` 框架（`NSVisualEffectView`），`enable_language(OBJCXX)`；开机自启写 LaunchAgent plist（无额外框架）；右键菜单使用共享 `QMenu` 降级菜单（Qt Widgets 已链接） |
-| Linux | `libxcb`（`DesktopLayer` 写 `_NET_WM_WINDOW_TYPE_DESKTOP` / `_NET_WM_STATE` 设置 EWMH 桌面窗口类型，Qt xcb 插件本身依赖该库）；其余无额外库（降级实现 + autostart .desktop + 右键菜单共享 `QMenu` 降级菜单）；构建机需 X11/xcb/xkbcommon/OpenGL 开发包 |
+| Windows | `user32`（`SetWindowCompositionAttribute`、`WH_MOUSE_LL` 桌面双击监听）、`dwmapi`（Win11 backdrop）、`shell32`/`shlwapi`/`ole32`/`uuid`（原生 `IContextMenu` 系统右键菜单、`AssocQueryStringW` 新建类型本地化名称与占用）、`oleacc`（`AccessibleObjectFromPoint` 排除桌面图标）；`SystemNewTypes` 经注册表 `HKEY_CLASSES_ROOT` 枚举带 `ShellNew` 子键的扩展名；开机自启用 `QSettings` 写 HKCU Run 项（无额外库） |
+| macOS | `AppKit` 框架（`NSVisualEffectView`、`NSEvent` 全局监听）、`ApplicationServices` 框架（`AXUIElementCopyElementAtPosition` 辅助排除桌面图标），`enable_language(OBJCXX)`；开机自启写 LaunchAgent plist（无额外框架）；右键菜单使用共享 `QMenu` 降级菜单（Qt Widgets 已链接）；`MacSystemNewTypes` 返回空列表（无统一 ShellNew 注册表，右键“新建”仅保留文件夹） |
+| Linux | `libxcb`（`DesktopLayer` 写 `_NET_WM_WINDOW_TYPE_DESKTOP` / `_NET_WM_STATE` 设置 EWMH 桌面窗口类型，Qt xcb 插件本身依赖该库）；`DesktopWatcher` 为空操作降级（不引入 XRecord 等全局输入依赖）；`LinuxSystemNewTypes` 返回空列表（同 macOS 降级）；其余无额外库（降级实现 + autostart .desktop + 右键菜单共享 `QMenu` 降级菜单）；构建机需 X11/xcb/xkbcommon/OpenGL 开发包 |
 
 ## 3. 目录结构
 
@@ -68,7 +68,7 @@ TeakDesk/
 ├─ src/
 │  ├─ main.cpp
 │  ├─ app/        AppController · SingleInstanceGuard · TrayController · WindowManager
-│  ├─ core/       AppSettings · ThemeManager · LanguageManager · MaterialBackend · DesktopLayout · DesktopPlacement · DesktopSnap · DesktopResize · PluginRegistry · ShellContextMenu · FileIconProvider
+│  ├─ core/       AppSettings · ThemeManager · LanguageManager · MaterialBackend · DesktopLayout · DesktopPlacement · DesktopSnap · DesktopResize · PluginRegistry · ShellContextMenu · DesktopContextMenu · SystemNewTypes · FileIconProvider · DesktopWatcher
 │  ├─ sdk/        DeskSDK（QML 门面）· DeskSdkSys · DeskSdkFile · DeskSdkNet · DeskSdkDb · DeskSdkUtils
 │  ├─ platform/   win/ · mac/ · linux/
 │  └─ ui/         MainWindow.qml · SettingsWindow.qml · PluginMarketWindow.qml · Theme.qml · components/（含 BaseWindow.qml、DesktopItem.qml、DesktopContainer.qml、DesktopResizeHandle.qml、PluginTitleBar.qml、PluginPlaceholder.qml）
@@ -83,13 +83,13 @@ TeakDesk/
   - `qt_add_executable(TeakDesk ...)`，`WIN32_EXECUTABLE TRUE`、`MACOSX_BUNDLE TRUE`，macOS bundle id `com.teakdesk.TeakDesk`。
   - `qt_add_qml_module(TeakDesk URI TeakDesk VERSION 1.0 OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/TeakDesk_qml_module QML_FILES ...)`；`Theme.qml` 设置 `QT_QML_SINGLETON_TYPE TRUE`。`OUTPUT_DIRECTORY` 必须独立于可执行文件名：Linux 输出文件无 `.exe` 后缀，默认模块目录 `build/<preset>/TeakDesk/` 会与可执行文件 `TeakDesk` 冲突（`ld: cannot open output file TeakDesk: Is a directory`）。SDK 的 C++ 源（`src/sdk/DeskSDK.*`、`DeskSdkSys.*`、`DeskSdkFile.*`、`DeskSdkNet.*`、`DeskSdkDb.*`、`DeskSdkUtils.h`）加入 `SOURCES`，`DeskSDK` 注册为 QML 单例 `DeskSDK`，四个模块类声明 `QML_ANONYMOUS`。
   - `qt_add_translations(TeakDesk TS_FILES i18n/teakdesk_zh_CN.ts RESOURCE_PREFIX "/i18n")`（Sprint 4 启用）。
-  - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi shell32 ole32 uuid`，macOS 链 AppKit。
+  - `target_link_libraries` 按第 2 节清单；Windows 加 `user32 dwmapi shell32 shlwapi ole32 oleacc uuid`，macOS 链 `AppKit` 与 `ApplicationServices`。
   - 当前模块：`Core Gui Qml Quick Widgets Network Sql LinguistTools Test`（`Test` 仅测试目标使用；`Sql` 仅用于 SDK 数据库模块，`QNetworkAccessManager` 与 SQLite 连接均按需懒创建；Linguist 工具 `lupdate`/`lrelease` 与 `Qt6LinguistTools` 随 Qt 6.12.1 基础包提供，Qt 6.12 仓库没有 `qttools` addon 模块，CI 的 `install-qt-action` 不要传 `modules: qttools`，否则 aqtinstall 直接失败）。图标用 PNG/ICO + QML 图元，不引入 `Qt6::Svg`。
   - 静态资源用 `qt_add_resources(TeakDesk "teakdesk_assets" PREFIX "/assets" BASE "assets" FILES ...)` 打包，运行时路径 `:/assets/...`（QML 用 `qrc:/assets/...`）。
   - 插件改为 QML 脚本模板目录 `plugin-templates/`（无 `plugins/` 子项目、无动态库）；根项目定义自定义目标 `teakdesk_plugin_templates`（`ALL`），构建时清空并整目录复制 `${CMAKE_SOURCE_DIR}/plugin-templates`（仅 `weather`/`clock`/`container` 三个模板）到 `${CMAKE_BINARY_DIR}/plugin-templates`（保留图片/图标等资源）。`file`/`folder` 为内置插件：元数据内置于 `PluginRegistry`，QML（`src/ui/components/FileWidget.qml` / `FolderWidget.qml`）通过 `qt_add_qml_module(... QML_FILES ...)` 编译进 qrc 资源，不复制实例目录、不写 `instanceId`。宿主 `PluginRegistry` 解析内置元数据、解析模板清单、复制模板为实例目录与删除实例，无需 `QPluginLoader` 或额外 Qt 模块。
   - `enable_testing()` + `add_subdirectory(tests)` 已接入：`tst_appsettings`、`tst_theme`、`tst_material`、`tst_language`、`tst_desktoplayout`、`tst_plugins`、`tst_sdk`（测试目标直接编译对应 `.cpp`；Windows 额外链接 `dwmapi`，macOS 链接 AppKit；`tst_language` 另编入 `Logging`；`tst_sdk` 额外链接 `Qt6::Network` 与 `Qt6::Sql`，覆盖 SDK 四模块；插件相关测试通过编译宏 `TEAKDESK_TEST_TEMPLATE_DIR="${CMAKE_BINARY_DIR}/plugin-templates"` 获取构建产物模板目录，并依赖 `teakdesk_plugin_templates`，内置 `file`/`folder` 不依赖模板目录；用户插件实例目录在测试中默认落在临时 `desktop.json` 同级 `plugins/` 下隔离）。
 - 编译选项：Release 默认优化即可；可评估 `-flto`，如影响构建或收益不明显则不加。
-- 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）；包含 `WinMaterialBackend`/`WinAutoStart`/`WinShellContextMenu`、`MacMaterialBackend`/`MacAutoStart`/`MacShellContextMenu`、`LinuxMaterialBackend`/`LinuxAutoStart`/`LinuxShellContextMenu`；共享 `core/ShellContextMenu.*` 加入 QML 模块 `SOURCES`。
+- 平台源文件筛选：`src/platform/win/*.cpp`（WIN32）、`src/platform/mac/*.mm`（APPLE）、`src/platform/linux/*.cpp`（UNIX AND NOT APPLE）；包含 `WinMaterialBackend`/`WinAutoStart`/`WinShellContextMenu`/`WinSystemNewTypes`/`WinTaskbar`/`WinDesktopLayer`/`WinDesktopWindow`/`WinDesktopWatcher`、`MacMaterialBackend`/`MacAutoStart`/`MacShellContextMenu`/`MacSystemNewTypes`/`MacTaskbar`/`MacDesktopLayer`/`MacDesktopWatcher`、`LinuxMaterialBackend`/`LinuxAutoStart`/`LinuxShellContextMenu`/`LinuxSystemNewTypes`/`LinuxTaskbar`/`LinuxDesktopLayer`/`LinuxDesktopWatcher`；共享 `core/ShellContextMenu.*`、`core/DesktopContextMenu.*`、`core/SystemNewTypes.h` 与 `core/DesktopWatcher.h` 加入 QML 模块 `SOURCES`。
 - Windows 资源编译：`enable_language(RC)`，`target_sources(TeakDesk PRIVATE assets/teakdesk.rc)`（exe 图标 + VERSIONINFO）；`CMAKE_RC_COMPILER` 在 preset 中指向 MinGW `windres.exe`（否则 Ninja 以裸 `windres` 调用失败，改 preset 后需清空 `build/<preset>` 重新配置）。
 
 ## 5. CMakePresets.json（本机 Windows 开发）
@@ -158,6 +158,6 @@ MVP 要求 Windows 打包在 Sprint 5 实际走通（已完成）；macOS/Linux 
 
 ## 8. 依赖原则
 
-- 零第三方库（不引入 spdlog、fmt、nlohmann 等），只用 Qt 自带能力。
+- 零第三方库（不引入 spdlog、fmt、nlohmann、libuiohook 等），只用 Qt 自带能力与平台系统 API；桌面双击监听与系统“新建”类型枚举均采用各平台原生轻量实现。
 - 字体不打包，使用系统字体（分平台家族名见 `docs/UI_DESIGN.md`）。
 - 资源保持精简：`assets/` 仅应用/托盘 PNG 与 `app.ico`，总量目标 < 200 KB。

@@ -34,8 +34,12 @@ if(WIN32)
         src/platform/win/WinMaterialBackend.cpp
         src/platform/win/WinAutoStart.cpp
         src/platform/win/WinShellContextMenu.cpp
+        src/platform/win/WinSystemNewTypes.cpp
         src/platform/win/WinTaskbar.cpp
         src/platform/win/WinDesktopLayer.cpp
+        src/platform/win/WinDesktopWindow.h
+        src/platform/win/WinDesktopWindow.cpp
+        src/platform/win/WinDesktopWatcher.cpp
     )
 elseif(APPLE)
     set(TEAKDESK_PLATFORM_SOURCES
@@ -43,8 +47,10 @@ elseif(APPLE)
         src/platform/mac/MacMaterialBackend.mm
         src/platform/mac/MacAutoStart.mm
         src/platform/mac/MacShellContextMenu.mm
+        src/platform/mac/MacSystemNewTypes.cpp
         src/platform/mac/MacTaskbar.mm
         src/platform/mac/MacDesktopLayer.mm
+        src/platform/mac/MacDesktopWatcher.mm
     )
 else()
     # Linux 桌面窗口层（_NET_WM_WINDOW_TYPE_DESKTOP）经 xcb 直接写入 X 属性
@@ -54,8 +60,10 @@ else()
         src/platform/linux/LinuxMaterialBackend.cpp
         src/platform/linux/LinuxAutoStart.cpp
         src/platform/linux/LinuxShellContextMenu.cpp
+        src/platform/linux/LinuxSystemNewTypes.cpp
         src/platform/linux/LinuxTaskbar.cpp
         src/platform/linux/LinuxDesktopLayer.cpp
+        src/platform/linux/LinuxDesktopWatcher.cpp
     )
 endif()
 
@@ -94,6 +102,8 @@ qt_add_qml_module(TeakDesk
         src/core/TimeZoneCatalog.cpp
         src/core/AutoStartManager.h
         src/core/AutoStartManager.cpp
+        src/core/DesktopContextMenu.h
+        src/core/DesktopContextMenu.cpp
         src/core/DesktopLayout.h
         src/core/DesktopLayout.cpp
         src/core/DesktopPlacement.h
@@ -108,8 +118,10 @@ qt_add_qml_module(TeakDesk
         src/core/PluginRegistry.cpp
         src/core/ShellContextMenu.h
         src/core/ShellContextMenu.cpp
+        src/core/SystemNewTypes.h
         src/core/Taskbar.h
         src/core/DesktopLayer.h
+        src/core/DesktopWatcher.h
         src/core/ThemeManager.h
         src/core/ThemeManager.cpp
         src/core/MaterialBackend.h
@@ -204,10 +216,11 @@ target_link_libraries(TeakDesk PRIVATE
 
 if(WIN32)
     target_sources(TeakDesk PRIVATE assets/teakdesk.rc)
-    target_link_libraries(TeakDesk PRIVATE user32 dwmapi shell32 ole32 uuid)
+    target_link_libraries(TeakDesk PRIVATE user32 dwmapi shell32 shlwapi ole32 oleacc uuid)
 elseif(APPLE)
     find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
-    target_link_libraries(TeakDesk PRIVATE ${APPKIT_FRAMEWORK})
+    find_library(APPLICATION_SERVICES_FRAMEWORK ApplicationServices REQUIRED)
+    target_link_libraries(TeakDesk PRIVATE ${APPKIT_FRAMEWORK} ${APPLICATION_SERVICES_FRAMEWORK})
 else()
     target_link_libraries(TeakDesk PRIVATE XCB::XCB)
 endif()

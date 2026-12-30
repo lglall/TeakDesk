@@ -110,47 +110,47 @@
         <translation>时钟设置</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="119"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="120"/>
         <source>Clock style</source>
         <translation>时钟样式</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="123"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="124"/>
         <source>Digital</source>
         <translation>数字</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="124"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="125"/>
         <source>Analog</source>
         <translation>表盘</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="138"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="139"/>
         <source>Time zones</source>
         <translation>时区</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="147"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="148"/>
         <source>Select time zones to show on the clock. At least one time zone is kept.</source>
         <translation>选择时钟上显示的时区。至少保留一个时区。</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="157"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="158"/>
         <source>Search time zones</source>
         <translation>搜索时区</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="194"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="195"/>
         <source>%1 (Local)</source>
         <translation>%1（本地）</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="209"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="210"/>
         <source>Custom name (optional)</source>
         <translation>自定义名称（可选）</translation>
     </message>
     <message>
-        <location filename="../src/ui/ClockSettingsWindow.qml" line="222"/>
+        <location filename="../src/ui/ClockSettingsWindow.qml" line="223"/>
         <source>No matching time zones</source>
         <translation>未找到匹配的时区</translation>
     </message>
@@ -467,26 +467,59 @@
     </message>
 </context>
 <context>
+    <name>DesktopContextMenu</name>
+    <message>
+        <location filename="../src/core/DesktopContextMenu.cpp" line="16"/>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <location filename="../src/core/DesktopContextMenu.cpp" line="17"/>
+        <source>New</source>
+        <translation>新建</translation>
+    </message>
+    <message>
+        <location filename="../src/core/DesktopContextMenu.cpp" line="19"/>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <location filename="../src/core/DesktopContextMenu.cpp" line="32"/>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+</context>
+<context>
     <name>DesktopLayout</name>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="2072"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="1437"/>
+        <source>New Folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <location filename="../src/core/DesktopLayout.cpp" line="1462"/>
+        <source>New %1</source>
+        <translation>新建%1</translation>
+    </message>
+    <message>
+        <location filename="../src/core/DesktopLayout.cpp" line="2173"/>
         <source>Please choose a folder.</source>
         <translation>请选择文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="2087"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2188"/>
         <source>The selected folder does not exist.</source>
         <translation>所选文件夹不存在。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="2091"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2192"/>
         <source>The selected path is not a folder.</source>
         <translation>所选路径不是文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/core/DesktopLayout.cpp" line="2119"/>
-        <location filename="../src/core/DesktopLayout.cpp" line="2126"/>
-        <location filename="../src/core/DesktopLayout.cpp" line="2130"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2220"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2227"/>
+        <location filename="../src/core/DesktopLayout.cpp" line="2231"/>
         <source>The folder settings target is unavailable.</source>
         <translation>文件夹设置目标不可用。</translation>
     </message>
@@ -494,17 +527,17 @@
 <context>
     <name>DesktopSurface</name>
     <message>
-        <location filename="../src/ui/components/DesktopSurface.qml" line="329"/>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="359"/>
         <source>Open Plugin Market from the tray to add icons and widgets.</source>
         <translation>从托盘打开插件市场，添加图标或小组件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/DesktopSurface.qml" line="499"/>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="529"/>
         <source>Modified: %1</source>
         <translation>修改时间：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/DesktopSurface.qml" line="509"/>
+        <location filename="../src/ui/components/DesktopSurface.qml" line="539"/>
         <source>Size: %1</source>
         <translation>大小：%1</translation>
     </message>
@@ -561,62 +594,62 @@
         <translation>选择文件夹展开时要显示的文件夹和文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="162"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="163"/>
         <source>File directories</source>
         <translation>文件目录</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="277"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="279"/>
         <source>No folders added yet.</source>
         <translation>尚未添加文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="302"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="304"/>
         <source>Add</source>
         <translation>添加</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="310"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="312"/>
         <source>Filter types:</source>
         <translation>过滤类型：</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="318"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="320"/>
         <source>e.g. png, jpg, txt (comma separated, empty for all)</source>
         <translation>例如 png, jpg, txt（逗号分隔，留空显示全部）</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="326"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="328"/>
         <source>Include files in subfolders</source>
         <translation>包含子文件夹中的文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="336"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="338"/>
         <source>Sort by:</source>
         <translation>排序方式：</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="340"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="342"/>
         <source>By name</source>
         <translation>按文件名</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="341"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="343"/>
         <source>By modified date</source>
         <translation>按修改日期</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="352"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="354"/>
         <source>Display:</source>
         <translation>显示方式：</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="356"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="358"/>
         <source>Grid</source>
         <translation>网格显示</translation>
     </message>
     <message>
-        <location filename="../src/ui/FolderSettingsWindow.qml" line="357"/>
+        <location filename="../src/ui/FolderSettingsWindow.qml" line="359"/>
         <source>List</source>
         <translation>列表显示</translation>
     </message>
@@ -624,7 +657,7 @@
 <context>
     <name>FolderWidget</name>
     <message>
-        <location filename="../src/ui/components/FolderWidget.qml" line="491"/>
+        <location filename="../src/ui/components/FolderWidget.qml" line="496"/>
         <source>No matching items</source>
         <translation>没有匹配的项目</translation>
     </message>
@@ -788,17 +821,17 @@
 <context>
     <name>WindowManager</name>
     <message>
-        <location filename="../src/app/WindowManager.cpp" line="184"/>
+        <location filename="../src/app/WindowManager.cpp" line="202"/>
         <source>Choose folder</source>
         <translation>选择文件夹</translation>
     </message>
     <message>
-        <location filename="../src/app/WindowManager.cpp" line="197"/>
+        <location filename="../src/app/WindowManager.cpp" line="215"/>
         <source>Choose background image</source>
         <translation>选择背景图片</translation>
     </message>
     <message>
-        <location filename="../src/app/WindowManager.cpp" line="198"/>
+        <location filename="../src/app/WindowManager.cpp" line="216"/>
         <source>Images (*.png *.jpg *.jpeg *.webp *.bmp);;All files (*)</source>
         <translation>图片 (*.png *.jpg *.jpeg *.webp *.bmp);;所有文件 (*)</translation>
     </message>

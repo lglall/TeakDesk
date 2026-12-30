@@ -109,6 +109,14 @@ public:
     // 文件夹列表条目右键：校验每个条目仍在当前列表且存在，去重后发出 folderEntriesContextMenuRequested
     Q_INVOKABLE bool showFolderEntriesContextMenu(int row, int childIndex,
                                                    const QVariantList &entryPaths);
+    // 主窗口空白区右键：校验画布坐标与视口尺寸后发出 desktopContextMenuRequested，由 AppController 弹菜单
+    Q_INVOKABLE bool showDesktopContextMenu(qreal x, qreal y, qreal viewportWidth,
+                                             qreal viewportHeight);
+    // 主窗口空白区右键“新建”：在 <数据目录>/desktop 创建唯一命名的文件夹或空文件（extension 为空=文件夹），
+    // 成功后复用 dropUrls 在当前页落点添加内置插件并写盘；返回 {ok, path, error}
+    Q_INVOKABLE QVariantMap createDesktopEntry(const QString &extension,
+                                               const QString &displayName, qreal x, qreal y,
+                                               qreal viewportWidth, qreal viewportHeight);
     // 插件卡片菜单关闭后调用：目标位置仍匹配且路径失效/类型不符时移除对应插件，并统一刷新文件夹列表
     void finishPluginContextMenu(int row, int childIndex, const QString &path);
     // 清空文件夹条目缓存，并只通知 folder 行与含 folder 子项的容器行刷新列表角色（不写盘、无定时器）
@@ -149,6 +157,8 @@ signals:
     void pluginContextMenuRequested(const QString &path, int row, int childIndex);
     // 文件夹列表条目系统右键菜单请求（已校验仍在当前列表且存在、去重保序的绝对路径集合）
     void folderEntriesContextMenuRequested(const QStringList &paths);
+    // 主窗口空白区右键菜单请求（画布坐标与视口尺寸；由 AppController 显示宿主菜单并执行动作）
+    void desktopContextMenuRequested(qreal x, qreal y, qreal viewportWidth, qreal viewportHeight);
 
 private:
     struct Child {

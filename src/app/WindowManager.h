@@ -9,6 +9,7 @@
 #include "core/MaterialBackend.h"
 
 class AppSettings;
+class DesktopWatcher;
 class QJSEngine;
 class QQmlEngine;
 class QScreen;
@@ -87,6 +88,8 @@ private:
     QPointer<QWindow> m_pluginMarketWindow;
     QPointer<QWindow> m_folderSettingsWindow;
     QPointer<QWindow> m_clockSettingsWindow;
+    // 仅主窗口隐藏时启用：检测系统桌面空白区域双击，用于重新显示主窗口
+    DesktopWatcher *m_desktopWatcher = nullptr;
     int m_folderSettingsRow = -1;
     int m_folderSettingsChildIndex = -1;
     QTimer m_materialSettleTimer;

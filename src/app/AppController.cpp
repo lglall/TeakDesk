@@ -5,12 +5,14 @@
 #include "WindowManager.h"
 #include "core/AppSettings.h"
 #include "core/AutoStartManager.h"
+#include "core/DesktopContextMenu.h"
 #include "core/DesktopLayout.h"
 #include "core/FileIconProvider.h"
 #include "core/LanguageManager.h"
 #include "core/Logging.h"
 #include "core/MaterialBackend.h"
 #include "core/ShellContextMenu.h"
+#include "core/SystemNewTypes.h"
 #include "core/ThemeManager.h"
 #include "sdk/DeskSDK.h"
 
@@ -84,6 +86,36 @@ AppController::AppController(QQmlEngine *engine, SingleInstanceGuard *guard, QOb
                 if (!ShellContextMenu::show(m_windowManager->mainWindow(), paths))
                     qCWarning(lcApp) << "Failed to show folder entries context menu";
                 m_desktopLayout->refreshFolderEntries();
+            });
+    // 主窗口空白区右键菜单：刷新仅刷新当前页文件夹列表；新建写入 <数据目录>/desktop 并添加插件；设置打开设置窗口
+    connect(m_desktopLayout, &DesktopLayout::desktopContextMenuRequested, this,
+            [this](qreal x, qreal y, qreal viewportWidth, qreal viewportHeight) {
+                const DesktopContextMenuResult result = DesktopContextMenu::show(
+                    m_windowManager->mainWindow(), SystemNewTypes::available());
+                switch (result.action) {
+                case DesktopContextMenuResult::Action::Refresh:
+                    m_desktopLayout->refreshFolderEntries();
+                    break;
+                case DesktopContextMenuResult::Action::NewFolder:
+                case DesktopContextMenuResult::Action::NewFile: {
+                    const bool isFile =
+                        result.action == DesktopContextMenuResult::Action::NewFile;
+                    const QVariantMap created = m_desktopLayout->createDesktopEntry(
+                        isFile ? result.extension : QString(),
+                        isFile ? result.displayName : QString(), x, y, viewportWidth,
+                        viewportHeight);
+                    if (!created.value(QStringLiteral("ok")).toBool()) {
+                        qCWarning(lcApp) << "Failed to create desktop entry:"
+                                         << created.value(QStringLiteral("error")).toString();
+                    }
+                    break;
+                }
+                case DesktopContextMenuResult::Action::Settings:
+                    m_windowManager->openSettings();
+                    break;
+                case DesktopContextMenuResult::Action::None:
+                    break;
+                }
             });
     connect(m_windowManager, &WindowManager::mainVisibleChanged, this, [this]() {
         m_tray->setMainVisible(m_windowManager->mainVisible());
